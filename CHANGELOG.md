@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.8](https://github.com/Endika/gurpil/compare/v0.11.7...v0.11.8) (2026-12-01)
+
+
+### Bug Fixes
+
+* **deps:** bump glob override to 14 and cross-spawn to 7.1 ([18dccea](https://github.com/Endika/gurpil/commit/18dcceae881d3e1bd9047f3d5119bd98bf91e4f9))
+
 ## [0.11.7](https://github.com/Endika/gurpil/compare/v0.11.6...v0.11.7) (2026-11-23)
 
 
