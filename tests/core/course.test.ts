@@ -485,6 +485,19 @@ describe('generateCourse — ramp/water/bridge structural invariants', () => {
     }
   })
 
+  it('ramps launch down a sloped face, then land on a flat run at base', () => {
+    const seed = firstSeedWith('expert', 'ramp')
+    const course = generateCourse({ difficulty: 'expert', seed })
+    for (const zone of course.zones.filter((z) => z.kind === 'ramp')) {
+      const pts = pointsInZone(course, zone)
+      const peak = Math.max(...pts.map((p) => p.y))
+      const afterPeak = pts.slice(pts.findIndex((p) => p.y === peak) + 1)
+      expect(afterPeak.some((p) => p.y > BASE_Y + 1e-6 && p.y < peak - 1e-6)).toBe(true)
+      // The landing run is the last 24 world units of the zone.
+      for (const p of pts.filter((q) => q.x >= zone.xEnd - 24)) expect(p.y).toBeCloseTo(BASE_Y, 6)
+    }
+  })
+
   it('water and bridge are flat, solid ground at the baseline (never a pit)', () => {
     for (const kind of ['water', 'bridge'] as const) {
       const seed = firstSeedWith('hard', kind)

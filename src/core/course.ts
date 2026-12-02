@@ -634,7 +634,6 @@ function rockyZone(rng: Rng, xStart: number, p: DifficultyParams): BuiltZone {
 function uphillZone(rng: Rng, xStart: number, p: DifficultyParams): BuiltZone {
   const grade = Math.min(UPHILL_MAX_GRADE, randRange(rng, p.hillGrade[0], p.hillGrade[1]))
   const len = Math.round(randRange(rng, p.hillLen[0], p.hillLen[1]))
-  const half = len / 2
   const xEnd = xStart + len
   // Up-and-over hill: rises at `grade` to a peak at the midpoint, then descends
   // back to BASE_Y. The up-side is identical physics to the canonical ramp, so
@@ -647,7 +646,7 @@ function uphillZone(rng: Rng, xStart: number, p: DifficultyParams): BuiltZone {
       friction: FRICTION_UPHILL,
       y: (x: number): number => {
         const dx = x - xStart
-        return BASE_Y + (dx <= half ? dx : len - dx) * grade
+        return BASE_Y + Math.min(dx, len - dx) * grade
       },
     },
   }
@@ -720,6 +719,7 @@ function rampZone(rng: Rng, xStart: number, p: DifficultyParams): BuiltZone {
       y: (x: number): number => {
         const dx = x - xStart
         if (dx <= upRun) return BASE_Y + dx * upGrade // up face → peak
+        // Stryker disable next-line EqualityOperator: at the foot of the launch face both branches give BASE_Y
         if (dx <= upRun + downRun) return BASE_Y + height - (dx - upRun) * downGrade // launch face → BASE_Y
         return BASE_Y // flat landing
       },
