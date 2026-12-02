@@ -15,13 +15,20 @@
  * `src/core/records.ts` — falls back to an in-memory flag if storage is
  * unavailable, never throws.
  *
- * Pure mapping helpers (`engineFreq`, `engineGain`, `finishNotes`) are
- * exported separately from the stateful engine so they're unit-testable
- * without an `AudioContext` (unavailable in the Node test environment).
+ * The pure mappings (pitches, gains, jingle schedule) live in `./sound` so
+ * they are unit-testable without an `AudioContext`.
  */
 
 import type { Medal } from '../core/medal'
 import { createLocalStorageStore } from '../ui/localStorageStore'
+import {
+  FALL_SCREAM_DURATION_SECONDS,
+  FALL_SCREAM_END_FREQ_HZ,
+  FALL_SCREAM_START_FREQ_HZ,
+  FINISH_NOTE_DURATION_SECONDS,
+  engineTone,
+  finishSchedule,
+} from './sound'
 
 // ─── Persistence ────────────────────────────────────────────────────────────
 
@@ -31,24 +38,6 @@ const MUTE_STORAGE_KEY = 'gurpil.audio.muted'
 
 /** Oscillator waveform for the engine hum — buzzy but not harsh. */
 const ENGINE_OSCILLATOR_TYPE: OscillatorType = 'sawtooth'
-
-/** Engine pitch (Hz) at a standstill (speedFraction = 0). */
-const ENGINE_BASE_FREQ_HZ = 55
-
-/** Engine pitch (Hz) at full speed (speedFraction = 1). */
-const ENGINE_MAX_FREQ_HZ = 190
-
-/** Engine loudness at a standstill — near-silent, just a hint of idle rumble. */
-const ENGINE_BASE_GAIN = 0.012
-
-/** Engine loudness at full speed — still subtle, never a lead sound. */
-const ENGINE_MAX_GAIN = 0.055
-
-/** A second oscillator one octave below the main tone, for a fuller hum. */
-const ENGINE_SUB_FREQ_RATIO = 0.5
-
-/** The sub-oscillator is quieter than the main tone. */
-const ENGINE_SUB_GAIN_RATIO = 0.6
 
 /**
  * Time constant (seconds) used to smooth frequency/gain changes every frame.
@@ -67,31 +56,7 @@ const BLIP_GAIN = 0.09
 // ─── Finish jingle ──────────────────────────────────────────────────────────
 
 const FINISH_OSCILLATOR_TYPE: OscillatorType = 'triangle'
-const FINISH_NOTE_DURATION_SECONDS = 0.12
-const FINISH_NOTE_GAP_SECONDS = 0.09
 const FINISH_GAIN = 0.08
-
-// Named musical pitches (Hz, equal temperament) used to build the arpeggios.
-const NOTE_A3 = 220.0
-const NOTE_G3 = 196.0
-const NOTE_C4 = 261.63
-const NOTE_E4 = 329.63
-const NOTE_G4 = 392.0
-const NOTE_C5 = 523.25
-const NOTE_E5 = 659.25
-const NOTE_G5 = 783.99
-const NOTE_C6 = 1046.5
-
-/**
- * Per-medal arpeggio, brightest/longest for gold down to a short, low,
- * descending phrase for no medal. Pure data — exported for unit tests.
- */
-const FINISH_NOTES: Record<Medal, readonly number[]> = {
-  gold: [NOTE_C5, NOTE_E5, NOTE_G5, NOTE_C6],
-  silver: [NOTE_C5, NOTE_E5, NOTE_G5],
-  bronze: [NOTE_C4, NOTE_E4, NOTE_G4],
-  none: [NOTE_A3, NOTE_G3],
-}
 
 // ─── Off-the-edge fall scream (finish-line gag) ────────────────────────────
 //
@@ -104,16 +69,6 @@ const FINISH_NOTES: Record<Medal, readonly number[]> = {
 /** Oscillator type for the scream's "voice" — a sawtooth reads as more vocal/
  *  buzzy than the sine/triangle used for the calmer cues above. */
 const FALL_SCREAM_OSCILLATOR_TYPE: OscillatorType = 'sawtooth'
-
-/** Total scream duration (seconds) — short and comedic. */
-const FALL_SCREAM_DURATION_SECONDS = 1.0
-
-/** Starting pitch (Hz) — a high, startled yelp. */
-const FALL_SCREAM_START_FREQ_HZ = 1100
-
-/** Ending pitch (Hz) — the pitch has swept all the way down by the time the
- *  scream fades out, cartoon-falling style. */
-const FALL_SCREAM_END_FREQ_HZ = 160
 
 /** Vibrato (wobble) rate (Hz) layered on top of the downward sweep — the
  *  wavering "waaaAAAaaa" that sells the comedic falling voice. */
@@ -141,55 +96,6 @@ const TONE_RELEASE_TAIL_SECONDS = 0.05
 /** Floor gain for exponential ramps (`exponentialRampToValueAtTime` cannot
  *  target exactly 0). */
 const TONE_RELEASE_FLOOR = 0.0001
-
-// ─── Pure mapping helpers (exported for unit tests) ────────────────────────
-
-/** Clamp a fraction to the 0..1 range. Pure. */
-function clamp01(fraction: number): number {
-  if (fraction < 0) return 0
-  if (fraction > 1) return 1
-  return fraction
-}
-
-/**
- * Engine hum pitch (Hz) for a normalized speed fraction (0..1, see
- * `src/ui/hud.ts`'s `speedFraction`). Monotonic, bounded, clamps
- * out-of-range input. Pure — no AudioContext needed.
- */
-export function engineFreq(speedFraction: number): number {
-  const f = clamp01(speedFraction)
-  return ENGINE_BASE_FREQ_HZ + f * (ENGINE_MAX_FREQ_HZ - ENGINE_BASE_FREQ_HZ)
-}
-
-/**
- * Engine hum loudness (linear gain) for a normalized speed fraction (0..1).
- * Monotonic, bounded, clamps out-of-range input. Pure — no AudioContext needed.
- */
-export function engineGain(speedFraction: number): number {
-  const f = clamp01(speedFraction)
-  return ENGINE_BASE_GAIN + f * (ENGINE_MAX_GAIN - ENGINE_BASE_GAIN)
-}
-
-/** The arpeggio (note frequencies, Hz) played for a given medal. Pure. */
-export function finishNotes(medal: Medal): readonly number[] {
-  return FINISH_NOTES[medal]
-}
-
-/**
- * Pitch (Hz) of the fall scream's downward sweep at `elapsedSeconds` since it
- * started. Mirrors the geometric (exponential) interpolation used by
- * `exponentialRampToValueAtTime` in the real playback, so it's a faithful,
- * unit-testable model of the "spine" of the sweep — the vibrato layered on
- * top during actual playback is a separate wobble and isn't modeled here.
- * Clamps out-of-range input. Pure — no AudioContext needed.
- */
-export function fallScreamFreqHz(elapsedSeconds: number): number {
-  const t = Math.min(Math.max(elapsedSeconds, 0), FALL_SCREAM_DURATION_SECONDS)
-  const progress = t / FALL_SCREAM_DURATION_SECONDS
-  return (
-    FALL_SCREAM_START_FREQ_HZ * (FALL_SCREAM_END_FREQ_HZ / FALL_SCREAM_START_FREQ_HZ) ** progress
-  )
-}
 
 // ─── Mute persistence (storage-agnostic, never throws) ─────────────────────
 
@@ -344,9 +250,10 @@ export function createAudio(): Audio {
   function ensureEngineNodes(context: AudioContext): EngineNodes {
     if (engineNodes !== null) return engineNodes
 
+    const idle = engineTone(0)
     const osc = context.createOscillator()
     osc.type = ENGINE_OSCILLATOR_TYPE
-    osc.frequency.value = ENGINE_BASE_FREQ_HZ
+    osc.frequency.value = idle.freqHz
     const gain = context.createGain()
     gain.gain.value = 0
     osc.connect(gain)
@@ -355,7 +262,7 @@ export function createAudio(): Audio {
 
     const sub = context.createOscillator()
     sub.type = ENGINE_OSCILLATOR_TYPE
-    sub.frequency.value = ENGINE_BASE_FREQ_HZ * ENGINE_SUB_FREQ_RATIO
+    sub.frequency.value = idle.subFreqHz
     const subGain = context.createGain()
     subGain.gain.value = 0
     sub.connect(subGain)
@@ -371,10 +278,10 @@ export function createAudio(): Audio {
   function applyEngineGain(): void {
     if (ctx === null || engineNodes === null) return
     const now = ctx.currentTime
-    const targetGain = muted ? 0 : engineGain(lastSpeedFraction)
-    engineNodes.gain.gain.setTargetAtTime(targetGain, now, ENGINE_SMOOTHING_SECONDS)
+    const tone = engineTone(lastSpeedFraction)
+    engineNodes.gain.gain.setTargetAtTime(muted ? 0 : tone.gain, now, ENGINE_SMOOTHING_SECONDS)
     engineNodes.subGain.gain.setTargetAtTime(
-      targetGain * ENGINE_SUB_GAIN_RATIO,
+      muted ? 0 : tone.subGain,
       now,
       ENGINE_SMOOTHING_SECONDS,
     )
@@ -396,13 +303,9 @@ export function createAudio(): Audio {
       lastSpeedFraction = speedFraction
       if (ctx === null || engineNodes === null) return
       const now = ctx.currentTime
-      const freq = engineFreq(speedFraction)
-      engineNodes.osc.frequency.setTargetAtTime(freq, now, ENGINE_SMOOTHING_SECONDS)
-      engineNodes.sub.frequency.setTargetAtTime(
-        freq * ENGINE_SUB_FREQ_RATIO,
-        now,
-        ENGINE_SMOOTHING_SECONDS,
-      )
+      const tone = engineTone(speedFraction)
+      engineNodes.osc.frequency.setTargetAtTime(tone.freqHz, now, ENGINE_SMOOTHING_SECONDS)
+      engineNodes.sub.frequency.setTargetAtTime(tone.subFreqHz, now, ENGINE_SMOOTHING_SECONDS)
       applyEngineGain()
     },
     blip(): void {
@@ -412,17 +315,16 @@ export function createAudio(): Audio {
     finish(medal: Medal): void {
       if (muted || ctx === null) return
       const context = ctx
-      finishNotes(medal).forEach((freqHz, i) => {
-        const startOffset = i * (FINISH_NOTE_DURATION_SECONDS + FINISH_NOTE_GAP_SECONDS)
+      for (const { freqHz, startOffsetSeconds } of finishSchedule(medal)) {
         playTone(
           context,
           freqHz,
           FINISH_NOTE_DURATION_SECONDS,
           FINISH_GAIN,
           FINISH_OSCILLATOR_TYPE,
-          startOffset,
+          startOffsetSeconds,
         )
-      })
+      }
     },
     fallScream(): void {
       if (muted || ctx === null) return
