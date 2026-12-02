@@ -117,11 +117,21 @@ describe('tickEndless — checkpoints', () => {
 })
 
 describe('tickEndless — game over', () => {
-  it('transitions to over and clamps the clock to 0 when time runs out', () => {
+  it.each([START_TIME_MS, START_TIME_MS + 1000])(
+    'transitions to over and clamps the clock to 0 after a %s ms tick',
+    (dtMs) => {
+      const s = startEndless(createEndless())
+      const next = tickEndless(s, dtMs, START_X + 10, START_X)
+      expect(next.phase).toBe('over')
+      expect(next.timeLeftMs).toBe(0)
+    },
+  )
+
+  it('keeps running with the last millisecond on the clock', () => {
     const s = startEndless(createEndless())
-    const next = tickEndless(s, START_TIME_MS + 1000, START_X + 10, START_X)
-    expect(next.phase).toBe('over')
-    expect(next.timeLeftMs).toBe(0)
+    const next = tickEndless(s, START_TIME_MS - 1, START_X, START_X)
+    expect(next.phase).toBe('running')
+    expect(next.timeLeftMs).toBe(1)
   })
 
   it('freezes distance once over (further ticks are ignored)', () => {

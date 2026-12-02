@@ -91,8 +91,11 @@ describe('CAMPAIGN themes', () => {
     }
   })
 
-  it('uses more than one theme (visual variety)', () => {
-    expect(new Set(CAMPAIGN.map((l) => l.themeId)).size).toBeGreaterThan(1)
+  it('starts at the first theme and repeats the cycle in order', () => {
+    const cycle = ['grassland', 'desert', 'snow', 'night', 'lava']
+    expect(CAMPAIGN.map((l) => l.themeId)).toEqual(
+      Array.from({ length: CAMPAIGN_SIZE }, (_, i) => cycle[i % cycle.length]),
+    )
   })
 
   it('every theme is used at least once across the campaign', () => {
@@ -105,6 +108,10 @@ describe('CAMPAIGN seeds', () => {
   it('every level has a distinct seed', () => {
     const seeds = CAMPAIGN.map((l) => l.seed)
     expect(new Set(seeds).size).toBe(seeds.length)
+  })
+
+  it('derives each seed as number × 1013 + 7', () => {
+    expect(CAMPAIGN.slice(0, 3).map((l) => l.seed)).toEqual([1020, 2033, 3046])
   })
 })
 
@@ -123,5 +130,6 @@ describe('levelByNumber', () => {
     expect(levelByNumber(-1)).toBeUndefined()
     expect(levelByNumber(CAMPAIGN_SIZE + 1)).toBeUndefined()
     expect(levelByNumber(1.5)).toBeUndefined()
+    expect(levelByNumber(NaN)).toBeUndefined()
   })
 })

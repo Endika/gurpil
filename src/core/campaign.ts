@@ -91,6 +91,5 @@ export const CAMPAIGN: readonly Level[] = buildCampaign()
 
 /** The level with the given 1-based number, or `undefined` if out of range. */
 export function levelByNumber(n: number): Level | undefined {
-  if (!Number.isInteger(n) || n < 1 || n > CAMPAIGN_SIZE) return undefined
   return CAMPAIGN[n - 1]
 }
