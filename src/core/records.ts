@@ -10,6 +10,7 @@ import type { Difficulty } from './course'
 import type { Medal } from './medal'
 import { medalRank } from './medal'
 import { CAMPAIGN_SIZE } from './campaign'
+import { parseStoredJson } from './storedJson'
 
 // ─── Public types ───────────────────────────────────────────────────────────
 
@@ -73,16 +74,7 @@ function isRecord(value: unknown): value is Record {
 
 /** The record stored under `key`: null when the key is absent or unreadable. */
 function readRecord(store: KeyValueStore, key: string): Record | null {
-  const raw = store.get(key)
-  // Stryker disable next-line ConditionalExpression: JSON.parse(null) yields null, which isRecord rejects anyway
-  if (raw === null) return null
-
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(raw)
-  } catch {
-    return null
-  }
+  const parsed = parseStoredJson(store.get(key))
   return isRecord(parsed) ? parsed : null
 }
 

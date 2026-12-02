@@ -53,6 +53,7 @@ describe('boundingBox', () => {
   it('is Infinity for a flat set but finite at exactly the epsilon extent', () => {
     expect(boundingBox([P(0, 1), P(3, 1)]).aspectRatio).toBe(Infinity)
     expect(Number.isFinite(boundingBox([P(0, 0), P(1, TINY)]).aspectRatio)).toBe(true)
+    expect(boundingBox([P(0, 0), P(1, TINY / 2)]).aspectRatio).toBe(Infinity)
   })
 })
 
@@ -82,6 +83,10 @@ describe('maxPerpendicularResidual', () => {
   it('uses the distance from the start over the diagonal when the stroke returns to it', () => {
     const pts = [P(1, 1), P(0, 0), P(2, 1), P(1, 1)]
     expect(maxPerpendicularResidual(pts)).toBeCloseTo(Math.SQRT2 / Math.sqrt(5), 12)
+  })
+
+  it('divides by a diagonal of exactly epsilon when the stroke returns to its start', () => {
+    expect(maxPerpendicularResidual([P(0, 0), P(TINY, 0), P(0, 0)])).toBe(1)
   })
 
   it('is 0 when every point coincides', () => {

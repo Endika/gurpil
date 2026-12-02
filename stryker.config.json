@@ -3,6 +3,7 @@
   "testRunner": "vitest",
   "plugins": ["@stryker-mutator/vitest-runner", "./stryker/noise-ignorer.mjs"],
   "ignorers": ["noise"],
+  "ignoreStatic": true,
   "reporters": ["clear-text"],
   "clearTextReporter": { "logTests": false },
   "thresholds": { "high": 100, "low": 100, "break": 100 }

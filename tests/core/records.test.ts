@@ -284,6 +284,13 @@ describe('isLevelUnlocked / highestUnlocked', () => {
     expect(highestUnlocked(store)).toBe(4)
   })
 
+  it('keeps a level with its own record locked while its predecessor was never played', () => {
+    const store = createMemoryStore()
+    saveLevelResult(store, 1, 5000, 'gold')
+    saveLevelResult(store, 3, 3000, 'gold')
+    expect(isLevelUnlocked(store, 3)).toBe(false)
+  })
+
   it('highestUnlocked is 1 on a fresh store', () => {
     const store = createMemoryStore()
     expect(highestUnlocked(store)).toBe(1)
