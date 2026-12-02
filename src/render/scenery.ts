@@ -29,14 +29,20 @@
 
 import * as THREE from 'three'
 import type { Course } from '../core/course'
-import type { Point } from '../core/classifyStroke'
 import type { Theme } from '../core/theme'
+import { sampleGroundY } from './groundProfile'
+import {
+  lerpRange,
+  pickFromHash,
+  scatterAlongCourse,
+  scatterAroundCourse,
+  sceneryHash,
+  splitForestCanopies,
+  splitGrassAndFlowers,
+  type ScatterPoint,
+} from './sceneryPlacement'
 
 // ─── Course extension margin ───────────────────────────────────────────────
-
-/** How far scenery extends before startX / after finishX (metres) so props
- *  are already in view at the very start/end of the course, not popping in. */
-const COURSE_MARGIN = 40
 
 // ─── Determinism seeds ──────────────────────────────────────────────────────
 // Arbitrary, mutually distinct constants so each layer's hash stream is
@@ -48,12 +54,6 @@ const SEED_TREES = 23
 const SEED_BUSHES = 41
 const SEED_CLOUDS = 59
 const SEED_GRASS = 71
-
-// ─── Roadside z-safety ──────────────────────────────────────────────────────
-
-/** The road's own back edge (world z) — see the file header. Every prop
- *  layer below is placed at or beyond this depth. */
-const ROAD_BACK_EDGE_Z = -3.5
 
 // ─── Distant forest band ────────────────────────────────────────────────────
 // A single hazy, unlit InstancedMesh of simple cone silhouettes sitting just
@@ -157,97 +157,6 @@ const FLOWER_CHANCE = 0.18
 const FLOWER_RADIUS = 0.07
 const FLOWER_ROUGHNESS = 0.7
 
-// ─── Pure helpers (deterministic, unit-tested) ───────────────────────────────
-
-/**
- * Deterministic pseudo-random float in [0, 1) from an arbitrary seed number.
- * Sine-hash — the same pattern used in terrain.ts for per-vertex jitter: not
- * a statistically strong RNG, but stable across rebuilds (no Math.random/
- * Date) and good enough for cosmetic placement variety.
- */
-export function sceneryHash(seed: number): number {
-  const s = Math.sin(seed) * 43758.5453123
-  return s - Math.floor(s)
-}
-
-/** Map a [0,1) hash into [min, max). */
-function lerpRange(hash: number, min: number, max: number): number {
-  return min + hash * (max - min)
-}
-
-/** Deterministically pick one element of `items` from a [0,1) hash. */
-function pickFromHash<T>(hash: number, items: readonly T[]): T {
-  const i = Math.min(items.length - 1, Math.floor(hash * items.length))
-  return items[i]
-}
-
-/**
- * Sample the course ground polyline's y at an arbitrary x via linear
- * interpolation between the two bracketing points (clamped to the polyline's
- * own ends beyond its range). Pure; lets scenery sit ON the actual terrain
- * profile (slopes, hills) rather than a flat baseline.
- */
-export function sampleGroundY(ground: readonly Point[], x: number): number {
-  if (ground.length === 0) return 0
-  if (x <= ground[0].x) return ground[0].y
-  const last = ground[ground.length - 1]
-  if (x >= last.x) return last.y
-  for (let i = 0; i < ground.length - 1; i++) {
-    const a = ground[i]
-    const b = ground[i + 1]
-    if (x >= a.x && x <= b.x) {
-      const t = (x - a.x) / (b.x - a.x)
-      return a.y + (b.y - a.y) * t
-    }
-  }
-  return last.y
-}
-
-/**
- * Shrink a base spacing, if needed, so a range of length `rangeLen` never
- * yields more than `maxCount` scatter points — keeps instance counts bounded
- * (perf) even on a very long generated (hard-difficulty) course.
- */
-export function spacingForBudget(rangeLen: number, baseSpacing: number, maxCount: number): number {
-  if (rangeLen <= 0 || maxCount <= 0) return baseSpacing
-  const naiveCount = rangeLen / baseSpacing
-  return naiveCount <= maxCount ? baseSpacing : rangeLen / maxCount
-}
-
-export interface ScatterPoint {
-  /** World x, jittered off its nominal grid slot. */
-  x: number
-  /** Deterministic [0,1) hash unique to this point — the seed for any
-   *  further per-instance variety (size, color, depth, ...). */
-  hash: number
-}
-
-/**
- * Scatter points across [startX, endX] at roughly `spacing` intervals, each
- * jittered off its grid slot by a deterministic hash of its index and
- * `seed`. DETERMINISTIC: the same (startX, endX, spacing, seed) always
- * yields the same points — no Math.random, so rebuilding the scenery for the
- * same course never shuffles it.
- */
-export function scatterAlongCourse(
-  startX: number,
-  endX: number,
-  spacing: number,
-  seed: number,
-): ScatterPoint[] {
-  const points: ScatterPoint[] = []
-  if (endX <= startX || spacing <= 0) return points
-  let i = 0
-  for (let gridX = startX; gridX <= endX; gridX += spacing) {
-    const jitterHash = sceneryHash(seed + i * 12.9898)
-    const varietyHash = sceneryHash(seed + i * 78.233 + 4.11)
-    const jitter = (jitterHash - 0.5) * spacing * 0.7
-    points.push({ x: gridX + jitter, hash: varietyHash })
-    i++
-  }
-  return points
-}
-
 // ─── Instance matrix scratch (reused — no per-instance allocation) ──────────
 
 const scratchPos = new THREE.Vector3()
@@ -339,14 +248,11 @@ function buildForestBand(theme: Theme): ForestBand {
     SEED_FOREST,
   )
 
-  // Split points into cone vs blob canopies deterministically (by hash).
-  const coneIndices: number[] = []
-  const blobIndices: number[] = []
-  for (let i = 0; i < points.length; i++) {
-    const kindHash = sceneryHash(SEED_FOREST + i * 2.7 + 6.6)
-    if (kindHash < FOREST_BLOB_FRACTION) blobIndices.push(i)
-    else coneIndices.push(i)
-  }
+  const { cones: coneIndices, blobs: blobIndices } = splitForestCanopies(
+    points.length,
+    SEED_FOREST,
+    FOREST_BLOB_FRACTION,
+  )
 
   // Fat, many-sided cone (softer than the old 7-sided spire) and a rounded blob.
   // Both are unit shapes with their BASE at local y=0 and a unit height/diameter,
@@ -415,14 +321,7 @@ function fillForestMesh(
  */
 function buildTrees(course: Course, theme: Theme): THREE.Group {
   const group = new THREE.Group()
-  const rangeLen = course.finishX - course.startX + 2 * COURSE_MARGIN
-  const spacing = spacingForBudget(rangeLen, TREE_BASE_SPACING, MAX_TREE_INSTANCES)
-  const points = scatterAlongCourse(
-    course.startX - COURSE_MARGIN,
-    course.finishX + COURSE_MARGIN,
-    spacing,
-    SEED_TREES,
-  )
+  const points = scatterAroundCourse(course, TREE_BASE_SPACING, MAX_TREE_INSTANCES, SEED_TREES)
   const count = points.length
   if (count === 0) return group
 
@@ -506,14 +405,7 @@ function buildTrees(course: Course, theme: Theme): THREE.Group {
  * read as low undergrowth in front of the tree line.
  */
 function buildBushes(course: Course, theme: Theme): THREE.InstancedMesh | null {
-  const rangeLen = course.finishX - course.startX + 2 * COURSE_MARGIN
-  const spacing = spacingForBudget(rangeLen, BUSH_BASE_SPACING, MAX_BUSH_INSTANCES)
-  const points = scatterAlongCourse(
-    course.startX - COURSE_MARGIN,
-    course.finishX + COURSE_MARGIN,
-    spacing,
-    SEED_BUSHES,
-  )
+  const points = scatterAroundCourse(course, BUSH_BASE_SPACING, MAX_BUSH_INSTANCES, SEED_BUSHES)
   const count = points.length
   if (count === 0) return null
 
@@ -554,14 +446,7 @@ function buildBushes(course: Course, theme: Theme): THREE.InstancedMesh | null {
  * clouds always sit well above the tallest hazard regardless of course shape.
  */
 function buildClouds(course: Course, theme: Theme): THREE.InstancedMesh | null {
-  const rangeLen = course.finishX - course.startX + 2 * COURSE_MARGIN
-  const spacing = spacingForBudget(rangeLen, CLOUD_BASE_SPACING, MAX_CLOUD_CLUSTERS)
-  const clusters = scatterAlongCourse(
-    course.startX - COURSE_MARGIN,
-    course.finishX + COURSE_MARGIN,
-    spacing,
-    SEED_CLOUDS,
-  )
+  const clusters = scatterAroundCourse(course, CLOUD_BASE_SPACING, MAX_CLOUD_CLUSTERS, SEED_CLOUDS)
   const count = clusters.length * CLOUD_PUFFS_PER_CLUSTER
   if (count === 0) return null
 
@@ -625,22 +510,10 @@ function buildClouds(course: Course, theme: Theme): THREE.InstancedMesh | null {
  */
 function buildGrass(course: Course, theme: Theme): THREE.Group {
   const group = new THREE.Group()
-  const rangeLen = course.finishX - course.startX + 2 * COURSE_MARGIN
-  const spacing = spacingForBudget(rangeLen, GRASS_BASE_SPACING, MAX_GRASS_INSTANCES)
-  const points = scatterAlongCourse(
-    course.startX - COURSE_MARGIN,
-    course.finishX + COURSE_MARGIN,
-    spacing,
-    SEED_GRASS,
-  )
+  const points = scatterAroundCourse(course, GRASS_BASE_SPACING, MAX_GRASS_INSTANCES, SEED_GRASS)
   if (points.length === 0) return group
 
-  const grassPoints: ScatterPoint[] = []
-  const flowerPoints: ScatterPoint[] = []
-  for (const p of points) {
-    if (p.hash < FLOWER_CHANCE) flowerPoints.push(p)
-    else grassPoints.push(p)
-  }
+  const { grass: grassPoints, flowers: flowerPoints } = splitGrassAndFlowers(points, FLOWER_CHANCE)
 
   if (grassPoints.length > 0) {
     const geo = new THREE.ConeGeometry(GRASS_RADIUS, 1, 5)
@@ -688,7 +561,3 @@ function buildGrass(course: Course, theme: Theme): THREE.Group {
 
   return group
 }
-
-// Re-exported so tests / callers can reference the road-edge z-safety line
-// without duplicating the magic number.
-export { ROAD_BACK_EDGE_Z }
