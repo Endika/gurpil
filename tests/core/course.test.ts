@@ -9,7 +9,7 @@
  * every zone is clearable with the right sequence of shapes.
  */
 
-import { describe, it, expect, beforeAll } from 'vitest'
+import { describe, it, expect, beforeAll, beforeEach } from 'vitest'
 import RAPIER from '@dimforge/rapier2d-compat'
 import {
   buildCourse,
@@ -46,7 +46,10 @@ describe('generateCourse — structural invariants', () => {
 
   for (const opts of samples) {
     describe(`${opts.difficulty} seed=${opts.seed}`, () => {
-      const course = generateCourse(opts)
+      let course: Course
+      beforeEach(() => {
+        course = generateCourse(opts)
+      })
 
       it('finishX > startX', () => {
         expect(course.finishX).toBeGreaterThan(course.startX)
@@ -104,6 +107,21 @@ describe('generateCourse — structural invariants', () => {
       })
     })
   }
+})
+
+describe('zoneAt — zone bounds', () => {
+  it('is inclusive at xStart and exclusive at xEnd; undefined outside the course', () => {
+    const course = generateCourse({ difficulty: 'medium', seed: 3 })
+    for (let i = 0; i < course.zones.length; i++) {
+      const z = course.zones[i]
+      expect(zoneAt(course, z.xStart)).toBe(z)
+      expect(zoneAt(course, (z.xStart + z.xEnd) / 2)).toBe(z)
+      if (i + 1 < course.zones.length) expect(zoneAt(course, z.xEnd)).toBe(course.zones[i + 1])
+    }
+    const last = course.zones[course.zones.length - 1]
+    expect(zoneAt(course, last.xEnd)).toBeUndefined()
+    expect(zoneAt(course, course.startX - 0.001)).toBeUndefined()
+  })
 })
 
 // ─── Determinism ──────────────────────────────────────────────────────────────
