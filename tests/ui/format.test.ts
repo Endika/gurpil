@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { formatTime, formatCountdown, formatDistance, speedFraction } from '../../src/ui/hud'
+import {
+  formatTime,
+  formatCountdown,
+  formatDistance,
+  gaugeFillStyle,
+  speedFraction,
+} from '../../src/ui/format'
 
 describe('formatTime', () => {
   it('formats zero milliseconds', () => {
@@ -82,5 +88,18 @@ describe('speedFraction', () => {
   it('scales linearly in between', () => {
     expect(speedFraction(4)).toBeCloseTo(0.5, 5)
     expect(speedFraction(2)).toBeCloseTo(0.25, 5)
+  })
+})
+
+describe('gaugeFillStyle', () => {
+  it.each([
+    [-3, '0.0%', 'hsl(0, 85%, 50%)'],
+    [0, '0.0%', 'hsl(0, 85%, 50%)'],
+    [2, '25.0%', 'hsl(30, 85%, 50%)'],
+    [4, '50.0%', 'hsl(60, 85%, 50%)'],
+    [8, '100.0%', 'hsl(120, 85%, 50%)'],
+    [30, '100.0%', 'hsl(120, 85%, 50%)'],
+  ])('speed %f fills %s in %s', (speed, height, background) => {
+    expect(gaugeFillStyle(speed)).toEqual({ height, background })
   })
 })

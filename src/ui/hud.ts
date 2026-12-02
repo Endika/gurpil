@@ -21,37 +21,10 @@
 import type { Medal } from '../core/medal'
 import type { Record as BestRecord } from '../core/records'
 import { t } from './i18n'
+import { formatCountdown, formatDistance, formatTime, gaugeFillStyle } from './format'
 import { medalColorVar, medalMessageKey } from './medalDisplay'
 
 // ─── Constants ──────────────────────────────────────────────────────────────
-
-/** Number of decimal digits shown in the elapsed-time readout. */
-const TIME_DECIMALS = 3
-
-/** Number of decimal digits shown in the endless countdown readout. */
-const COUNTDOWN_DECIMALS = 1
-
-/** Unit symbol for the endless distance readout (metres — a unit, not prose,
- *  mirroring the hardcoded "s" seconds symbol in `formatTime`). */
-const DISTANCE_UNIT = 'm'
-
-/**
- * Forward speed (m/s) mapped to a full speed gauge. Roughly the circle's top
- * speed on flat ground (MAX_MOTOR_SPEED × wheel radius); the gauge saturates
- * there so a struggling wheel (e.g. circle slipping uphill) reads visibly low.
- */
-const MAX_DISPLAY_SPEED = 8
-
-/**
- * Gauge fill fraction (0..1) for a forward speed in m/s. Pure — exported for
- * unit tests. Negative speed (sliding backwards) clamps to 0.
- */
-export function speedFraction(speedMps: number): number {
-  const f = speedMps / MAX_DISPLAY_SPEED
-  if (f < 0) return 0
-  if (f > 1) return 1
-  return f
-}
 
 /** The earned result of a finished run, plus the (possibly just-improved)
  *  best record for its level — everything the finish overlay shows. */
@@ -112,31 +85,6 @@ export interface Hud {
   hide(): void
   /** Reflect the current mute state on the always-visible mute button. */
   setMuted(muted: boolean): void
-}
-
-/**
- * Format an elapsed-time value in milliseconds as "S.SSS s".
- * Pure — exported for unit tests.
- */
-export function formatTime(ms: number): string {
-  return (ms / 1000).toFixed(TIME_DECIMALS) + ' s'
-}
-
-/**
- * Format an endless COUNTDOWN (ms remaining) as "S.S s". Endless budgets never
- * exceed 30 s, so a plain seconds readout is clearer than mm:ss; a negative /
- * exhausted clock clamps to 0. Pure — exported for unit tests.
- */
-export function formatCountdown(ms: number): string {
-  return (Math.max(0, ms) / 1000).toFixed(COUNTDOWN_DECIMALS) + ' s'
-}
-
-/**
- * Format an endless DISTANCE (metres) as a whole-metre "N m" readout. Negative
- * values clamp to 0. Pure — exported for unit tests.
- */
-export function formatDistance(metres: number): string {
-  return `${Math.max(0, Math.floor(metres))} ${DISTANCE_UNIT}`
 }
 
 /**
@@ -331,10 +279,9 @@ export function createHud(root: HTMLElement, callbacks: HudCallbacks): Hud {
       timer.textContent = formatTime(ms)
     },
     setSpeed(speedMps: number): void {
-      const f = speedFraction(speedMps)
-      gaugeFill.style.height = `${(f * 100).toFixed(1)}%`
-      // Red (slow) → green (fast): hue 0..120.
-      gaugeFill.style.background = `hsl(${(f * 120).toFixed(0)}, 85%, 50%)`
+      const { height, background } = gaugeFillStyle(speedMps)
+      gaugeFill.style.height = height
+      gaugeFill.style.background = background
     },
     setTarget(ms: number): void {
       target.hidden = false
