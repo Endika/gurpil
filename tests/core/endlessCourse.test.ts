@@ -7,7 +7,15 @@
 
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest'
 import RAPIER from '@dimforge/rapier2d-compat'
-import { generateEndlessCourse, zoneAt, type Course, type TerrainKind } from '../../src/core/course'
+import {
+  DIFFICULTY_PARAMS,
+  endlessHazardsAt,
+  endlessParamsAt,
+  generateEndlessCourse,
+  zoneAt,
+  type Course,
+  type TerrainKind,
+} from '../../src/core/course'
 import { CHECKPOINT_SPACING } from '../../src/core/endless'
 import { createWorld } from '../../src/physics/world'
 import { createVehicle } from '../../src/physics/vehicle'
@@ -219,4 +227,35 @@ describe('generateEndlessCourse — drivable past several checkpoints (real engi
       ).toBeGreaterThanOrEqual(TARGET)
     }, 60000)
   }
+})
+
+// ─── Ramp parameters and hazard unlocks (pure) ────────────────────────────────
+
+describe('endlessHazardsAt — unlock thresholds', () => {
+  it('ramps join at 0.12 and ice at 0.24, not before', () => {
+    expect(endlessHazardsAt(0)).not.toContain('ramp')
+    expect(endlessHazardsAt(0.1199)).not.toContain('ramp')
+    expect(endlessHazardsAt(0.12)).toContain('ramp')
+    expect(endlessHazardsAt(0.2399)).not.toContain('ice')
+    expect(endlessHazardsAt(0.24)).toContain('ice')
+    expect(endlessHazardsAt(1)).toContain('ramp')
+  })
+})
+
+describe('endlessParamsAt — interpolated hazard count', () => {
+  it('runs from the beginner count to the expert count', () => {
+    expect(endlessParamsAt(0).hazardCount).toEqual(DIFFICULTY_PARAMS.beginner.hazardCount)
+    expect(endlessParamsAt(1).hazardCount).toEqual(DIFFICULTY_PARAMS.expert.hazardCount)
+    expect(endlessParamsAt(0.5).hazardCount).toEqual([4, 6])
+  })
+})
+
+describe('generateEndlessCourse — target length', () => {
+  it('stops placing hazards once x reaches the target (seeds that land exactly on it)', () => {
+    for (const seed of [119, 194, 224]) {
+      const zones = generateEndlessCourse({ seed }).zones
+      expect(zones[zones.length - 2].xEnd).toBe(6000)
+      expect(zones).toHaveLength(zones.filter((z) => z.xStart < 6000).length + 1)
+    }
+  })
 })

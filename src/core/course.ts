@@ -892,7 +892,7 @@ function lerpRange(
  * in t (beginner ≤ expert on all of them), so the course genuinely gets harder the
  * further you go, while each value stays within its tuned completable range.
  */
-function endlessParamsAt(t: number): DifficultyParams {
+export function endlessParamsAt(t: number): DifficultyParams {
   const lo = DIFFICULTY_PARAMS.beginner
   const hi = DIFFICULTY_PARAMS.expert
   const c = Math.min(1, Math.max(0, t))
@@ -920,7 +920,7 @@ function endlessParamsAt(t: number): DifficultyParams {
 }
 
 /** Hazard palette at ramp progress t: gentle early, unlocking ramps then ice. */
-function endlessHazardsAt(t: number): readonly HazardKind[] {
+export function endlessHazardsAt(t: number): readonly HazardKind[] {
   const kinds: HazardKind[] = [...ENDLESS_HAZARDS_GENTLE]
   if (t >= ENDLESS_RAMP_UNLOCK) kinds.push('ramp')
   if (t >= ENDLESS_ICE_UNLOCK) kinds.push('ice')
@@ -948,7 +948,9 @@ export function generateEndlessCourse(opts: { seed: number }): Course {
   x = start.seg.xEnd
 
   // Ramped hazard sequence until we reach the target length.
+  // Stryker disable next-line ArithmeticOperator: X_START is 0, so x + X_START equals x - X_START
   while (x - X_START < ENDLESS_TARGET_LENGTH) {
+    // Stryker disable next-line ArithmeticOperator: X_START is 0, so x + X_START equals x - X_START
     const t = (x - X_START) / ENDLESS_RAMP_DISTANCE
     const p = endlessParamsAt(t)
     const kind = pick(rng, p.hazards)
