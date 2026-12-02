@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Comma-separated logic files a PR must leave without surviving mutants: every changed
-# source file plus every source a changed test imports. The entry point, the translation
-# tables and any module that touches the DOM stay out; such a module keeps its pure logic
-# in one of its own.
+# source file plus every source a changed test imports. Left out, because they paint or
+# touch the DOM / WebGL / WebAudio: the entry point, the translation tables and the
+# explicit list below. Their pure rules live in sibling modules, which are mutated.
 set -euo pipefail
 base="$1"
+
+# Paint, DOM and Web Audio code, excluded by name rather than guessed from its contents.
+excluded='^src/main\.ts$|^src/locales/|^src/render/(scene|scenery|terrain|wheelMesh)\.ts$|^src/audio/audio\.ts$|^src/game/game\.ts$|^src/ui/(hud|levelSelect|drawBox|startFailure|localStorageStore)\.ts$'
 
 resolve() {
   local p="$1"
@@ -29,6 +32,5 @@ git diff --name-only --find-renames --diff-filter=AMD "$base"...HEAD -- src test
     esac
   done |
   { grep -E '^src/.*\.ts$' || true; } |
-  { grep -vE '\.d\.ts$|^src/main\.ts$|^src/locales/' || true; } |
-  while read -r f; do grep -qE 'document\.|querySelector|addEventListener|window\.' "$f" || echo "$f"; done |
+  { grep -vE "\.d\.ts$|$excluded" || true; } |
   sort -u | paste -sd, -
