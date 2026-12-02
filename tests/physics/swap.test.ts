@@ -101,6 +101,16 @@ describe('swapShape anti-pop', () => {
     await assertNoPop('line')
   })
 
+  it('retargets the motors to the new shape without another throttle call', async () => {
+    const { world, vehicle } = await drivenVehicle()
+    vehicle.swapShape('square')
+    for (let i = 0; i < DRIVE_STEPS; i++) world.step()
+    // The square's motor target is 0.64 of the circle's 22 rad/s; without the retarget the wheels stay near 22.
+    for (const wheel of vehicle.wheels) {
+      expect(Math.abs(wheel.angvel())).toBeLessThan(22 * 0.75)
+    }
+  })
+
   it('currentShape() reflects the last swap', async () => {
     const { vehicle } = await drivenVehicle()
     expect(vehicle.currentShape()).toBe('circle')
