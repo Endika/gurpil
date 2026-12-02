@@ -50,18 +50,10 @@ export function advanceAccumulator(
   const safeFrameMs = Math.max(0, frameMs)
   const total = accumulatorMs + safeFrameMs
 
-  // How many full steps fit — capped to avoid runaway.
-  const rawSteps = Math.floor(total / stepMs)
-  const clamped = rawSteps > maxSteps
-
-  const steps = Math.min(rawSteps, maxSteps)
-
-  // Carry calculation:
-  //   - Normal case (not clamped): leftover sub-step time from the full total.
-  //   - Clamped case: we discard the excess time that put us over the cap.
-  //     Carry is only the sub-step remainder of the maxSteps we actually ran.
-  //     This is the intended "slow down, don't spiral" trade-off.
-  const carry = clamped ? total % stepMs : total - steps * stepMs
+  // Capped to avoid runaway; time beyond the cap is discarded, which is the
+  // intended "slow down, don't spiral" trade-off.
+  const steps = Math.min(Math.floor(total / stepMs), maxSteps)
+  const carry = total % stepMs
 
   return { steps, accumulatorMs: carry }
 }

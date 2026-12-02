@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import { t, pickLocale, resolveMessage } from '../../src/ui/i18n'
 import { en } from '../../src/locales/en'
 import { es } from '../../src/locales/es'
@@ -25,10 +25,35 @@ describe('i18n', () => {
       expect(pickLocale('de-DE')).toBe('en')
     })
 
+    it('falls back to en when only a later subtag matches', () => {
+      expect(pickLocale('de-es')).toBe('en')
+    })
+
     it('falls back to en for a missing tag', () => {
       expect(pickLocale(undefined)).toBe('en')
       expect(pickLocale(null)).toBe('en')
       expect(pickLocale('')).toBe('en')
+    })
+  })
+
+  describe('locale detection at load', () => {
+    const key = (Object.keys(en) as (keyof typeof en)[]).find((k) => en[k] !== es[k])!
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      vi.resetModules()
+    })
+
+    it.each([
+      ['a Spanish browser', { language: 'es-ES' }, es[key]],
+      ['an English browser', { language: 'en-US' }, en[key]],
+      ['no navigator', undefined, en[key]],
+      ['a null navigator', null, en[key]],
+    ])('translates for %s', async (_name, navigatorStub, expected) => {
+      vi.stubGlobal('navigator', navigatorStub)
+      vi.resetModules()
+      const fresh = await import('../../src/ui/i18n')
+      expect(fresh.t(key)).toBe(expected)
     })
   })
 
