@@ -17,82 +17,13 @@
  */
 
 import { CAMPAIGN, type Level } from '../core/campaign'
-import type { Medal } from '../core/medal'
-import {
-  isLevelUnlocked,
-  isEndlessUnlocked,
-  loadLevelRecord,
-  loadEndlessBest,
-  type KeyValueStore,
-} from '../core/records'
+import type { KeyValueStore } from '../core/records'
 import { hexToCss } from '../core/color'
 import { THEMES, type ThemeId } from '../core/theme'
 import { t } from './i18n'
-import type { MessageKey } from './i18n'
-import { formatTime, formatDistance } from './hud'
+import { formatTime, formatDistance } from './format'
+import { endlessCardView, levelCardView, themeMessageKey } from './levelCards'
 import { medalColorVar, medalMessageKey } from './medalDisplay'
-
-// ─── Pure helpers (exported for unit tests) ────────────────────────────────
-
-/** Everything a single level card needs to render, derived from the store. */
-export interface LevelCardView {
-  number: number
-  /** Locked levels are not playable and hide their record. */
-  locked: boolean
-  /** Best medal earned so far (`'none'` if unlocked-but-unfinished / locked). */
-  medal: Medal
-  /** Best time in ms, or `null` if never finished (or locked). */
-  bestMs: number | null
-}
-
-/**
- * Build the view-model for one campaign level from the record store. Pure
- * (given a store): a locked level reports no medal / no best time; an unlocked
- * one reflects its stored per-level record. Exported for unit tests.
- */
-export function levelCardView(store: KeyValueStore, level: Level): LevelCardView {
-  if (!isLevelUnlocked(store, level.number)) {
-    return { number: level.number, locked: true, medal: 'none', bestMs: null }
-  }
-  const record = loadLevelRecord(store, level.number)
-  return { number: level.number, locked: false, medal: record.bestMedal, bestMs: record.bestMs }
-}
-
-/** View-models for the whole campaign, in level order. Pure. */
-export function campaignCardViews(store: KeyValueStore): LevelCardView[] {
-  return CAMPAIGN.map((level) => levelCardView(store, level))
-}
-
-/** Everything the ENDLESS entry needs to render, derived from the store. */
-export interface EndlessCardView {
-  /** Locked until the whole campaign is complete (`isEndlessUnlocked`). */
-  locked: boolean
-  /** Best endless distance ever recorded (metres); 0 while locked / unplayed. */
-  best: number
-}
-
-/**
- * Build the endless-entry view-model from the record store. Pure (given a
- * store): locked until the campaign is complete, then surfaces the best
- * distance. Exported for unit tests.
- */
-export function endlessCardView(store: KeyValueStore): EndlessCardView {
-  const locked = !isEndlessUnlocked(store)
-  return { locked, best: locked ? 0 : loadEndlessBest(store) }
-}
-
-const THEME_MESSAGE_KEYS: Record<ThemeId, MessageKey> = {
-  grassland: 'theme.grassland',
-  desert: 'theme.desert',
-  snow: 'theme.snow',
-  night: 'theme.night',
-  lava: 'theme.lava',
-}
-
-/** The i18n key for a theme's display name. Pure. */
-export function themeMessageKey(themeId: ThemeId): MessageKey {
-  return THEME_MESSAGE_KEYS[themeId]
-}
 
 /** Decorative icon glyph per theme (visual only — not translatable prose). */
 const THEME_ICONS: Record<ThemeId, string> = {

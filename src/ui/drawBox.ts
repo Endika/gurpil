@@ -9,7 +9,7 @@
  * Design choices:
  * - Pointer Events API (pointerdown/pointermove/pointerup/pointercancel) covers
  *   both touch and mouse in one code path.
- * - Pure helper `strokeToShape` is extracted for unit-testability in node env.
+ * - The pure rules (classification, pointer mapping, label sizing) live in strokeInput.ts.
  * - No Three.js / physics imports — only classifyStroke + shapes types + DOM.
  * - Static visual styling (size, position, colors, safe-area insets) lives in
  *   the `.draw-box` rule in src/ui/styles.css; only the container's
@@ -17,30 +17,29 @@
  *   inline since it depends on the classified shape at runtime.
  */
 
-import { classifyStroke } from '../core/classifyStroke'
 import type { Point } from '../core/classifyStroke'
 import { SHAPES } from '../core/shapes'
 import { hexToCss } from '../core/color'
+import {
+  backingSize,
+  feedbackFontPx,
+  feedbackMaxWidth,
+  feedbackOutlineWidth,
+  fitFontPx,
+  pointerToNorm,
+  strokeToShape,
+} from './strokeInput'
 import type { ShapeId } from '../core/shapes'
 import { t } from './i18n'
 import type { MessageKey } from './i18n'
 
 // ─── Tunable constants ────────────────────────────────────────────────────────
 
-/** Minimum number of points required to attempt classification. */
-const MIN_POINTS = 2
-
 /** Live stroke line width in CSS pixels (scaled by DPR internally). */
 const STROKE_WIDTH_PX = 3
 
 /** Feedback flash duration in milliseconds. */
 const FEEDBACK_DURATION_MS = 600
-
-/** Recognized-shape label font size as a fraction of the canvas height. */
-const FEEDBACK_FONT_SIZE_RATIO = 0.22
-
-/** Max label width as a fraction of the canvas width (long words shrink to fit). */
-const FEEDBACK_MAX_WIDTH_RATIO = 0.88
 
 /** Stroke colour while drawing. */
 const LIVE_STROKE_COLOR = 'rgba(255,255,255,0.9)'
@@ -79,11 +78,10 @@ export function createDrawBox(onShape: (id: ShapeId) => void): DrawBox {
   function syncCanvasSize(): void {
     const dpr = currentDpr()
     const rect = canvas.getBoundingClientRect()
-    const w = Math.round(rect.width * dpr)
-    const h = Math.round(rect.height * dpr)
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w
-      canvas.height = h
+    const { width, height } = backingSize(rect.width, rect.height, dpr)
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width
+      canvas.height = height
     }
   }
 
@@ -101,22 +99,17 @@ export function createDrawBox(onShape: (id: ShapeId) => void): DrawBox {
 
   // ── Coordinate helpers ────────────────────────────────────────────────────────
 
-  /** Convert a clientX/Y to canvas-local pixel coords (DPR-scaled). */
-  function clientToCanvas(clientX: number, clientY: number): { cx: number; cy: number } {
-    const dpr = currentDpr()
-    const rect = canvas.getBoundingClientRect()
-    return {
-      cx: (clientX - rect.left) * dpr,
-      cy: (clientY - rect.top) * dpr,
-    }
+  function recordPoint(e: PointerEvent): void {
+    points.push(
+      pointerToNorm(e.clientX, e.clientY, canvas.getBoundingClientRect(), currentDpr(), canvas),
+    )
   }
 
-  /** Convert canvas-local pixel coords to normalized 0..1 box coordinates. */
-  function canvasToNorm(cx: number, cy: number): Point {
-    return {
-      x: cx / canvas.width,
-      y: cy / canvas.height,
-    }
+  function cancelFeedback(): void {
+    if (feedbackTimer === null) return
+    clearTimeout(feedbackTimer)
+    feedbackTimer = null
+    container.style.borderColor = IDLE_BORDER_COLOR
   }
 
   // ── Live drawing ──────────────────────────────────────────────────────────────
@@ -146,12 +139,7 @@ export function createDrawBox(onShape: (id: ShapeId) => void): DrawBox {
   // ── Feedback ──────────────────────────────────────────────────────────────────
 
   function showFeedback(id: ShapeId): void {
-    // Cancel any in-progress feedback.
-    if (feedbackTimer !== null) {
-      clearTimeout(feedbackTimer)
-      feedbackTimer = null
-      container.style.borderColor = IDLE_BORDER_COLOR
-    }
+    cancelFeedback()
 
     const cssColor = hexToCss(SHAPES[id].colorHex)
 
@@ -165,19 +153,15 @@ export function createDrawBox(onShape: (id: ShapeId) => void): DrawBox {
 
     // Shrink the font until the (possibly long) word fits the box width, so
     // labels like "CUADRADO" / "TRIÁNGULO" don't overflow and become unreadable.
-    const maxWidth = canvas.width * FEEDBACK_MAX_WIDTH_RATIO
-    let fontPx = Math.round(canvas.height * FEEDBACK_FONT_SIZE_RATIO)
+    const maxWidth = feedbackMaxWidth(canvas.width)
+    ctx.font = `bold ${feedbackFontPx(canvas.height)}px sans-serif`
+    const fontPx = fitFontPx(feedbackFontPx(canvas.height), ctx.measureText(label).width, maxWidth)
     ctx.font = `bold ${fontPx}px sans-serif`
-    const measured = ctx.measureText(label).width
-    if (measured > maxWidth) {
-      fontPx = Math.floor((fontPx * maxWidth) / measured)
-      ctx.font = `bold ${fontPx}px sans-serif`
-    }
 
     const cx = canvas.width / 2
     const cy = canvas.height / 2
     // Dark outline for contrast against any terrain/stroke color behind it.
-    ctx.lineWidth = Math.max(2, fontPx * 0.12)
+    ctx.lineWidth = feedbackOutlineWidth(fontPx)
     ctx.strokeStyle = 'rgba(0,0,0,0.65)'
     ctx.lineJoin = 'round'
     ctx.strokeText(label, cx, cy, maxWidth)
@@ -195,12 +179,7 @@ export function createDrawBox(onShape: (id: ShapeId) => void): DrawBox {
   // ── Pointer handlers ──────────────────────────────────────────────────────────
 
   canvas.addEventListener('pointerdown', (e: PointerEvent) => {
-    // Cancel any pending feedback so we start fresh.
-    if (feedbackTimer !== null) {
-      clearTimeout(feedbackTimer)
-      feedbackTimer = null
-      container.style.borderColor = IDLE_BORDER_COLOR
-    }
+    cancelFeedback()
 
     e.preventDefault()
     canvas.setPointerCapture(e.pointerId)
@@ -210,16 +189,14 @@ export function createDrawBox(onShape: (id: ShapeId) => void): DrawBox {
     isDrawing = true
     points = []
 
-    const { cx, cy } = clientToCanvas(e.clientX, e.clientY)
-    points.push(canvasToNorm(cx, cy))
+    recordPoint(e)
   })
 
   canvas.addEventListener('pointermove', (e: PointerEvent) => {
     if (!isDrawing) return
     e.preventDefault()
 
-    const { cx, cy } = clientToCanvas(e.clientX, e.clientY)
-    points.push(canvasToNorm(cx, cy))
+    recordPoint(e)
     drawLiveStroke()
   })
 
@@ -249,20 +226,4 @@ export function createDrawBox(onShape: (id: ShapeId) => void): DrawBox {
   })
 
   return { el: container }
-}
-
-// ─── Pure helper (exported for unit tests) ────────────────────────────────────
-
-/**
- * Classify a stroke to a ShapeId, or return null for degenerate strokes.
- *
- * This is extracted from the pointer-handler wiring so it can be exercised in a
- * pure node test environment without any DOM / jsdom dependency.
- *
- * @param points  Normalized 0..1 box coordinates.
- * @returns       ShapeId, or null if the stroke has fewer than MIN_POINTS points.
- */
-export function strokeToShape(points: Point[]): ShapeId | null {
-  if (points.length < MIN_POINTS) return null
-  return classifyStroke(points)
 }

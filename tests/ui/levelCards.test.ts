@@ -4,7 +4,7 @@ import {
   campaignCardViews,
   endlessCardView,
   themeMessageKey,
-} from '../../src/ui/levelSelect'
+} from '../../src/ui/levelCards'
 import { CAMPAIGN, CAMPAIGN_SIZE, levelByNumber, type Level } from '../../src/core/campaign'
 import { saveLevelResult, saveEndlessDistance, type KeyValueStore } from '../../src/core/records'
 import { THEME_IDS } from '../../src/core/theme'
