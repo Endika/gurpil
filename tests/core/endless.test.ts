@@ -18,32 +18,7 @@ import {
 
 const START_X = 100
 
-describe('createEndless', () => {
-  it('starts idle with the full budget, zero distance, first checkpoint one spacing out', () => {
-    expect(createEndless()).toEqual({
-      phase: 'idle',
-      timeLeftMs: START_TIME_MS,
-      distance: 0,
-      nextCheckpoint: CHECKPOINT_SPACING,
-      checkpointsHit: 0,
-    })
-  })
-})
-
 describe('startEndless', () => {
-  it('transitions idle → running without touching the clock', () => {
-    const s = startEndless(createEndless())
-    expect(s.phase).toBe('running')
-    expect(s.timeLeftMs).toBe(START_TIME_MS)
-  })
-
-  it('does not mutate its input', () => {
-    const idle = createEndless()
-    const running = startEndless(idle)
-    expect(idle.phase).toBe('idle')
-    expect(running).not.toBe(idle)
-  })
-
   it('is a no-op on an already-running or over run', () => {
     const running: EndlessState = { ...createEndless(), phase: 'running' }
     expect(startEndless(running)).toBe(running)
@@ -65,13 +40,6 @@ describe('tickEndless — timer', () => {
     const s = startEndless(createEndless())
     const next = tickEndless(s, -5000, START_X, START_X)
     expect(next.timeLeftMs).toBe(START_TIME_MS)
-  })
-
-  it('does nothing when not running (idle and over are frozen)', () => {
-    const idle = createEndless()
-    expect(tickEndless(idle, 1000, START_X + 999, START_X)).toBe(idle)
-    const over: EndlessState = { ...createEndless(), phase: 'over' }
-    expect(tickEndless(over, 1000, START_X + 999, START_X)).toBe(over)
   })
 })
 

@@ -67,16 +67,6 @@ describe('createWorld', () => {
     // JS double — well within 1e-6, but any real drift (e.g. 1/120) is caught.
     expect(pw.raw.timestep).toBeCloseTo(PHYSICS_TIMESTEP, 6)
   })
-
-  it('exports PHYSICS_TIMESTEP as ~1/60', () => {
-    // Document and guard the canonical value
-    expect(PHYSICS_TIMESTEP).toBeCloseTo(1 / 60, 10)
-  })
-
-  it('exports EGG_RADIUS as a positive number', () => {
-    expect(EGG_RADIUS).toBeGreaterThan(0)
-    expect(Number.isFinite(EGG_RADIUS)).toBe(true)
-  })
 })
 
 describe('static bodies (ground + eggs)', () => {

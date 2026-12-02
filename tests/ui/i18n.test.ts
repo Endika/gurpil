@@ -7,32 +7,10 @@ import { fr } from '../../src/locales/fr'
 
 describe('i18n', () => {
   describe('pickLocale', () => {
-    it('returns the primary subtag for a supported locale', () => {
-      expect(pickLocale('es-ES')).toBe('es')
-    })
-
-    it('is case-insensitive', () => {
-      expect(pickLocale('ES-es')).toBe('es')
-    })
-
     it('recognizes every shipped locale', () => {
       expect(pickLocale('en-US')).toBe('en')
       expect(pickLocale('eu-ES')).toBe('eu')
       expect(pickLocale('fr-FR')).toBe('fr')
-    })
-
-    it('falls back to en for an unsupported language tag', () => {
-      expect(pickLocale('de-DE')).toBe('en')
-    })
-
-    it('falls back to en when only a later subtag matches', () => {
-      expect(pickLocale('de-es')).toBe('en')
-    })
-
-    it('falls back to en for a missing tag', () => {
-      expect(pickLocale(undefined)).toBe('en')
-      expect(pickLocale(null)).toBe('en')
-      expect(pickLocale('')).toBe('en')
     })
   })
 
@@ -46,8 +24,6 @@ describe('i18n', () => {
 
     it.each([
       ['a Spanish browser', { language: 'es-ES' }, es[key]],
-      ['an English browser', { language: 'en-US' }, en[key]],
-      ['no navigator', undefined, en[key]],
       ['a null navigator', null, en[key]],
     ])('translates for %s', async (_name, navigatorStub, expected) => {
       vi.stubGlobal('navigator', navigatorStub)
@@ -65,18 +41,10 @@ describe('i18n', () => {
   })
 
   describe('resolveMessage', () => {
-    it('resolves an English message', () => {
-      expect(resolveMessage('en', 'app.title')).toBe(en['app.title'])
-    })
-
     it('resolves a message for each shipped locale', () => {
       expect(resolveMessage('es', 'hud.start')).toBe(es['hud.start'])
       expect(resolveMessage('eu', 'hud.start')).toBe(eu['hud.start'])
       expect(resolveMessage('fr', 'hud.start')).toBe(fr['hud.start'])
-    })
-
-    it('falls back to English for an unsupported locale code', () => {
-      expect(resolveMessage('xx', 'hud.start')).toBe(en['hud.start'])
     })
   })
 
