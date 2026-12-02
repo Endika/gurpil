@@ -120,6 +120,21 @@ describe('loadRecord / saveResult', () => {
     expect(loadRecord(store, 'easy')).toEqual(emptyRecord())
   })
 
+  it.each(['null', '5', '"gold"', '[]', '{"bestMs":"fast","bestMedal":"gold"}'])(
+    'loadRecord falls back to emptyRecord on the JSON value %s',
+    (raw) => {
+      const store = createMemoryStore()
+      store.set('gurpil.record.easy', raw)
+      expect(loadRecord(store, 'easy')).toEqual(emptyRecord())
+    },
+  )
+
+  it('loadRecord keeps a medal earned without a time', () => {
+    const store = createMemoryStore()
+    store.set('gurpil.record.easy', '{"bestMs":null,"bestMedal":"gold"}')
+    expect(loadRecord(store, 'easy')).toEqual({ bestMs: null, bestMedal: 'gold' })
+  })
+
   it('loadRecord falls back to emptyRecord on an invalid medal value', () => {
     const store = createMemoryStore()
     store.set('gurpil.record.easy', JSON.stringify({ bestMs: 100, bestMedal: 'platinum' }))
@@ -226,16 +241,32 @@ describe('isLevelUnlocked / highestUnlocked', () => {
 
   it('never unlocks numbers outside 1 … CAMPAIGN_SIZE', () => {
     const store = createMemoryStore()
-    expect(isLevelUnlocked(store, 0)).toBe(false)
-    expect(isLevelUnlocked(store, -1)).toBe(false)
-    expect(isLevelUnlocked(store, CAMPAIGN_SIZE + 1)).toBe(false)
-    expect(isLevelUnlocked(store, 1.5)).toBe(false)
+    for (const n of [0, -1, 1.5, NaN, CAMPAIGN_SIZE + 1]) {
+      saveLevelResult(store, n - 1, 5000, 'gold')
+      expect(isLevelUnlocked(store, n)).toBe(false)
+    }
   })
 
-  it('treats corrupt predecessor storage as not-beaten when the level itself has no record either', () => {
+  it.each(['not json{{{', '{"foo":1}', 'null'])(
+    'treats a predecessor record %s as not-beaten when the level itself has no record either',
+    (raw) => {
+      const store = createMemoryStore()
+      store.set('gurpil.levelRecord.1', raw)
+      expect(isLevelUnlocked(store, 2)).toBe(false)
+    },
+  )
+
+  it('keeps a level locked when only it, not its missing predecessor, has a finish', () => {
     const store = createMemoryStore()
-    store.set('gurpil.levelRecord.1', 'not json{{{')
-    expect(isLevelUnlocked(store, 2)).toBe(false)
+    saveLevelResult(store, 3, 4000, 'silver')
+    expect(isLevelUnlocked(store, 3)).toBe(false)
+  })
+
+  it('unlocks a level with its own finish when the predecessor record has the wrong shape', () => {
+    const store = createMemoryStore()
+    store.set('gurpil.levelRecord.1', '{"foo":1}')
+    saveLevelResult(store, 2, 4000, 'silver')
+    expect(isLevelUnlocked(store, 2)).toBe(true)
   })
 
   it('does not re-lock a level that has its own valid record, even if its corrupt predecessor looks unbeaten', () => {
@@ -308,22 +339,22 @@ describe('loadEndlessBest / saveEndlessDistance', () => {
     expect(after).toBe(1500)
   })
 
-  it('treats a negative distance as 0', () => {
+  it.each([-50, NaN, Infinity, 0])('treats a distance of %s as 0', (distance) => {
     const store = createMemoryStore()
-    expect(saveEndlessDistance(store, -50)).toBe(0)
+    expect(saveEndlessDistance(store, distance)).toBe(0)
     expect(loadEndlessBest(store)).toBe(0)
   })
 
-  it('loadEndlessBest falls back to 0 on a corrupt (non-numeric) value', () => {
+  it.each([
+    ['not a number', 0],
+    ['-42', 0],
+    ['Infinity', 0],
+    ['0', 0],
+    ['42.5', 42.5],
+  ])('loadEndlessBest reads the stored value %s as %s', (raw, expected) => {
     const store = createMemoryStore()
-    store.set('gurpil.endless.best', 'not a number')
-    expect(loadEndlessBest(store)).toBe(0)
-  })
-
-  it('loadEndlessBest falls back to 0 on a negative stored value', () => {
-    const store = createMemoryStore()
-    store.set('gurpil.endless.best', '-42')
-    expect(loadEndlessBest(store)).toBe(0)
+    store.set('gurpil.endless.best', raw)
+    expect(loadEndlessBest(store)).toBe(expected)
   })
 
   it('does not collide with the per-difficulty or per-level key space', () => {
