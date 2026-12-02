@@ -15,6 +15,7 @@ import {
   buildCourse,
   buildCanonicalCourse,
   generateCourse,
+  DIFFICULTY_PARAMS,
   zoneAt,
   DIFFICULTY_TIERS,
   type Course,
@@ -524,6 +525,128 @@ describe('generateCourse — extended-tier determinism', () => {
       expect(a.ground).toEqual(b.ground)
       expect(a.obstacles).toEqual(b.obstacles)
       expect(a.zones).toEqual(b.zones)
+    }
+  })
+})
+
+// ─── Geometry and zone shape (pure, no engine) ────────────────────────────────
+
+const zoneEnd = (c: Course, z: { xEnd: number }): number => Math.min(z.xEnd, c.finishX)
+const yAt = (c: Course, x: number): number => c.ground.find((p) => p.x === x)!.y
+
+describe('buildCanonicalCourse — exact geometry', () => {
+  let c: Course
+  beforeEach(() => {
+    c = buildCanonicalCourse()
+  })
+
+  it('samples curved zones every 0.25 and straight ones every 1', () => {
+    const xs = (from: number, to: number): number[] =>
+      c.ground.filter((p) => p.x >= from && p.x < to).map((p) => p.x)
+    expect(xs(20, 21)).toEqual([20, 20.25, 20.5, 20.75])
+    expect(xs(60, 63)).toEqual([60, 61, 62])
+  })
+
+  it('rocky bumps peak at a quarter period and dip at three quarters', () => {
+    expect(yAt(c, 21.5)).toBeCloseTo(0.45, 12)
+    expect(yAt(c, 24.5)).toBeCloseTo(-0.45, 12)
+    expect(yAt(c, 26)).toBeCloseTo(0, 12)
+  })
+
+  it('ice slopes down 0.05 per metre from the mud plateau', () => {
+    expect(yAt(c, 130)).toBe(20)
+    expect(yAt(c, 150)).toBeCloseTo(19, 12)
+    expect(yAt(c, 169)).toBeCloseTo(18.05, 12)
+  })
+
+  it('places the eggs on the canonical x positions, on the eggs plateau', () => {
+    expect(c.obstacles.map((o) => o.x)).toEqual([185, 190, 195, 200, 205])
+    for (const o of c.obstacles) expect(o.y).toBeCloseTo(18, 12)
+  })
+})
+
+describe('generateCourse — zone shape per kind', () => {
+  const FRICTION_OF: Partial<Record<TerrainKind, number>> = {
+    flat: 0.6,
+    rocky: 0.6,
+    ice: 0.15,
+    mud: 1.2,
+    uphill: 0.1,
+    eggs: 0.6,
+  }
+
+  it('each zone has its own friction, and rocky/ice keep their profile', () => {
+    for (const tier of ['medium', 'hard'] as const) {
+      const p = DIFFICULTY_PARAMS[tier]
+      const seen = new Set<TerrainKind>()
+      for (let seed = 0; seed < 30; seed++) {
+        const c = generateCourse({ difficulty: tier, seed })
+        for (const z of c.zones) {
+          const expected = FRICTION_OF[z.kind]
+          if (expected !== undefined) expect(c.surfaceFriction(z.xStart)).toBe(expected)
+          const pts = pointsInZone(c, z)
+          if (z.kind === 'ice') {
+            seen.add('ice')
+            const len = z.xEnd - z.xStart
+            expect(len).toBeGreaterThanOrEqual(p.iceLen[0])
+            expect(len).toBeLessThanOrEqual(p.iceLen[1])
+            expect(pts.every((q) => q.y === 0)).toBe(true)
+          }
+          if (z.kind === 'rocky') {
+            seen.add('rocky')
+            const len = z.xEnd - z.xStart
+            expect(len).toBeGreaterThanOrEqual(p.rockyLen[0])
+            expect(len).toBeLessThanOrEqual(p.rockyLen[1])
+            expect(pts[1].x - pts[0].x).toBe(0.25)
+          }
+        }
+      }
+      expect(seen).toEqual(new Set(['ice', 'rocky']))
+    }
+  })
+
+  it('rocky zones are whole sine cycles that reach their amplitude both ways', () => {
+    for (const tier of ALL_TIERS) {
+      const [ampMin] = DIFFICULTY_PARAMS[tier].rockyAmp
+      for (let seed = 0; seed < 20; seed++) {
+        const c = generateCourse({ difficulty: tier, seed })
+        for (const z of c.zones.filter((q) => q.kind === 'rocky')) {
+          const ys = pointsInZone(c, z).map((q) => q.y)
+          expect(ys[0]).toBe(0)
+          expect(Math.max(...ys)).toBeGreaterThanOrEqual(ampMin * 0.9)
+          expect(Math.min(...ys)).toBeLessThanOrEqual(-ampMin * 0.9)
+          expect(Math.abs(ys[ys.length - 1])).toBeLessThanOrEqual(0.47 * 0.25 + 1e-9)
+        }
+      }
+    }
+  })
+
+  it('eggs sit EGG_SPACING apart after a lead-in, and counts span the tier range', () => {
+    for (const tier of ALL_TIERS) {
+      const [lo, hi] = DIFFICULTY_PARAMS[tier].eggCount
+      const counts = new Set<number>()
+      for (let seed = 0; seed < 150; seed++) {
+        const c = generateCourse({ difficulty: tier, seed })
+        for (const z of c.zones.filter((q) => q.kind === 'eggs')) {
+          const eggs = c.obstacles.filter((o) => o.x >= z.xStart && o.x < zoneEnd(c, z))
+          counts.add(eggs.length)
+          eggs.forEach((o, i) => expect(o.x).toBe(z.xStart + 15 + i * 5))
+        }
+      }
+      expect(Math.min(...counts)).toBe(lo)
+      expect(Math.max(...counts)).toBe(hi)
+    }
+  })
+
+  it('the number of hazard zones stays inside the tier range', () => {
+    for (const tier of ALL_TIERS) {
+      const [lo, hi] = DIFFICULTY_PARAMS[tier].hazardCount
+      const counts = new Set<number>()
+      for (let seed = 0; seed < 100; seed++) {
+        counts.add(generateCourse({ difficulty: tier, seed }).zones.length - 2)
+      }
+      expect(Math.min(...counts)).toBe(lo)
+      expect(Math.max(...counts)).toBe(hi)
     }
   })
 })
