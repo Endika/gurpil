@@ -49,12 +49,12 @@ function clamp01(fraction: number): number {
 }
 
 /** Engine hum pitch (Hz) for a speed fraction (0..1; out-of-range input clamps). */
-export function engineFreq(speedFraction: number): number {
+function engineFreq(speedFraction: number): number {
   return ENGINE_BASE_FREQ_HZ + clamp01(speedFraction) * (ENGINE_MAX_FREQ_HZ - ENGINE_BASE_FREQ_HZ)
 }
 
 /** Engine hum loudness (linear gain) for a speed fraction (0..1; clamps). */
-export function engineGain(speedFraction: number): number {
+function engineGain(speedFraction: number): number {
   return ENGINE_BASE_GAIN + clamp01(speedFraction) * (ENGINE_MAX_GAIN - ENGINE_BASE_GAIN)
 }
 

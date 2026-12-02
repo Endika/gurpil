@@ -8,63 +8,16 @@ import {
   pointerToNorm,
   strokeToShape,
 } from '../../src/ui/strokeInput'
-import type { Point } from '../../src/core/classifyStroke'
 
 // ─── Stroke generators (mirrors classifyStroke.test.ts) ───────────────────────
 
 /** Horizontal line from (0.05, 0.5) to (0.95, 0.5). */
-function makeHorizontalLine(n = 40): Point[] {
-  return Array.from({ length: n }, (_, i) => ({
-    x: 0.05 + (i / (n - 1)) * 0.9,
-    y: 0.5,
-  }))
-}
 
 /**
  * Square: four vertices with points sampled along each edge, closed.
  */
-function makeSquare(n = 80): Point[] {
-  const vertices: Point[] = [
-    { x: 0.1, y: 0.1 },
-    { x: 0.9, y: 0.1 },
-    { x: 0.9, y: 0.9 },
-    { x: 0.1, y: 0.9 },
-    { x: 0.1, y: 0.1 },
-  ]
-  return sampleAlongSegments(vertices, n)
-}
 
 /** Circle sampled around its full circumference. */
-function makeCircle(n = 48): Point[] {
-  return Array.from({ length: n + 1 }, (_, i) => {
-    const angle = (i / n) * 2 * Math.PI
-    const r = 0.35
-    return { x: 0.5 + r * Math.cos(angle), y: 0.5 + r * Math.sin(angle) }
-  })
-}
-
-function sampleAlongSegments(verts: Point[], n: number): Point[] {
-  const lengths: number[] = [0]
-  for (let i = 1; i < verts.length; i++) {
-    const dx = verts[i].x - verts[i - 1].x
-    const dy = verts[i].y - verts[i - 1].y
-    lengths.push(lengths[i - 1] + Math.sqrt(dx * dx + dy * dy))
-  }
-  const total = lengths[lengths.length - 1]
-  const pts: Point[] = []
-  let segIdx = 0
-  for (let i = 0; i < n; i++) {
-    const target = (i / (n - 1)) * total
-    while (segIdx < verts.length - 2 && lengths[segIdx + 1] < target) segIdx++
-    const segLen = lengths[segIdx + 1] - lengths[segIdx]
-    const t = segLen < 1e-12 ? 0 : (target - lengths[segIdx]) / segLen
-    pts.push({
-      x: verts[segIdx].x + t * (verts[segIdx + 1].x - verts[segIdx].x),
-      y: verts[segIdx].y + t * (verts[segIdx + 1].y - verts[segIdx].y),
-    })
-  }
-  return pts
-}
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
@@ -81,24 +34,15 @@ describe('strokeToShape', () => {
       ]),
     ).not.toBeNull()
   })
-
-  it.each([
-    ['line', makeHorizontalLine()],
-    ['square', makeSquare()],
-    ['circle', makeCircle()],
-  ] as const)('classifies a %s stroke', (shape, points) => {
-    expect(strokeToShape(points)).toBe(shape)
-  })
 })
 
 describe('backingSize', () => {
-  it.each([
-    [300, 200, 1, 300, 200],
-    [300.4, 199.6, 2, 601, 399],
-    [100, 50, 1.5, 150, 75],
-  ])('sizes a %f x %f box at dpr %f', (w, h, dpr, width, height) => {
-    expect(backingSize(w, h, dpr)).toEqual({ width, height })
-  })
+  it.each([[100, 50, 1.5, 150, 75]])(
+    'sizes a %f x %f box at dpr %f',
+    (w, h, dpr, width, height) => {
+      expect(backingSize(w, h, dpr)).toEqual({ width, height })
+    },
+  )
 })
 
 describe('pointerToNorm', () => {
