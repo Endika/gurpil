@@ -36,16 +36,16 @@
  * reloads to the grid.
  */
 
-import { generateCourse, generateEndlessCourse } from '../core/course'
+import { generateCourse, generateEndlessCourse, type Course } from '../core/course'
 import { THEMES, pickTheme } from '../core/theme'
 import { parTimeMs, medalFor, type Medal } from '../core/medal'
 import { saveLevelResult, saveEndlessDistance, type Record as BestRecord } from '../core/records'
 import { levelByNumber, CAMPAIGN_SIZE, type Level } from '../core/campaign'
-import { createWorld, PHYSICS_TIMESTEP } from '../physics/world'
-import { createVehicle } from '../physics/vehicle'
+import { createWorld, PHYSICS_TIMESTEP, type PhysicsWorld } from '../physics/world'
+import { createVehicle, type Vehicle } from '../physics/vehicle'
 import { createScene } from '../render/scene'
 import { createDrawBox } from '../ui/drawBox'
-import { createHud } from '../ui/hud'
+import { createHud, type Hud } from '../ui/hud'
 import { speedFraction } from '../ui/format'
 import { createLevelSelect } from '../ui/levelSelect'
 import { createLocalStorageStore } from '../ui/localStorageStore'
@@ -53,6 +53,7 @@ import { showStartFailure } from '../ui/startFailure'
 import { createAudio, type Audio } from '../audio/audio'
 import { createRun, startRun, tickRun } from '../core/run'
 import { createEndless, startEndless, tickEndless } from '../core/endless'
+import { INITIAL_FINISH_CODA, postFinishThrottle, stepFinishCoda } from './finishCoda'
 import { advanceAccumulator, MAX_STEPS_PER_FRAME } from './loop'
 import {
   parsePendingRace,
@@ -77,45 +78,29 @@ const SETTLE_STEPS = 90
 /** Medal whose short "no medal" jingle doubles as the endless time-up cue. */
 const ENDLESS_OVER_SOUND: Medal = 'none'
 
-// ─── Post-finish "off-the-edge" gag (campaign only) ────────────────────────
-//
-// The medal/time are locked in the instant the run reaches 'finished' (see
-// core/run.ts's tickRun) — everything below is a purely presentational coda
-// layered on top: the car keeps rolling past the finish line, drives off the
-// end of the track (there is no ground beyond `course.finishX` — see the flat
-// run-out in core/course.ts) and tumbles off, and only once that fall lands
-// (or a short timeout elapses) does the finish overlay appear.
-
-/** How long (ms) after the finish-line crossing we keep the throttle applied
- *  before cutting it — long enough for the car to visibly drive off the end
- *  of the track instead of stopping right at the line. */
-const POST_FINISH_ROLL_MS = 900
-
-/** Chassis y below which the vehicle is considered to have fallen off the end
- *  of the track — well under the flat run-out's ground level (`BASE_Y = 0` in
- *  core/course.ts), so ordinary driving never crosses it; only actually going
- *  over the edge does. */
-const FALL_THROUGH_Y = -6
-
-/** Safety cap (ms), counted from the finish-line crossing, on how long we
- *  wait for the off-the-edge fall before revealing the finish overlay
- *  unconditionally — guarantees the results screen always appears even if
- *  the car somehow never goes over the edge. */
-const POST_FINISH_FALL_TIMEOUT_MS = 4000
-
-/**
- * True once the chassis has dropped below `thresholdY` — i.e. it has gone
- * over the edge of the track with no ground beneath it. Pure — exported for
- * unit tests (no AudioContext/physics-world needed).
- */
-export function hasFallenOffEdge(chassisY: number, thresholdY: number): boolean {
-  return chassisY < thresholdY
-}
-
 /** A fresh, random seed for an endless run (a uint32). Non-deterministic on
  *  purpose — each endless run rolls a new track + theme. */
 function randomEndlessSeed(): number {
   return Math.floor(Math.random() * 0x1_0000_0000) >>> 0
+}
+
+/** Build the physics world with the vehicle spawned slightly above the start,
+ *  then step silently until it has landed on the terrain. */
+async function spawnSettledVehicle(
+  course: Course,
+): Promise<{ world: PhysicsWorld; vehicle: Vehicle }> {
+  const world = await createWorld(course)
+  const vehicle = createVehicle(world, { x: course.startX + 2, y: 2 })
+  for (let i = 0; i < SETTLE_STEPS; i++) {
+    world.step()
+  }
+  return { world, vehicle }
+}
+
+function toggleMute(audio: Audio, hud: Hud): void {
+  const nextMuted = !audio.isMuted()
+  audio.setMuted(nextMuted)
+  hud.setMuted(nextMuted)
 }
 
 // ─── Pending-level handoff (sessionStorage-backed; see pendingRace.ts) ─────────
@@ -202,15 +187,7 @@ async function runLevel(
   // ── Build subsystems ──────────────────────────────────────────────────────
   const course = generateCourse({ difficulty: level.difficulty, seed: level.seed })
   const parMs = parTimeMs(course)
-  const world = await createWorld(course)
-
-  // Spawn vehicle slightly above start so it settles under gravity.
-  const vehicle = createVehicle(world, { x: course.startX + 2, y: 2 })
-
-  // Silent settle: let the vehicle land on the terrain before rendering.
-  for (let i = 0; i < SETTLE_STEPS; i++) {
-    world.step()
-  }
+  const { world, vehicle } = await spawnSettledVehicle(course)
 
   // Theme is the level's fixed biome (campaign data) — purely visual, no effect
   // on physics/gameplay.
@@ -235,9 +212,7 @@ async function runLevel(
       location.reload()
     },
     onToggleMute: () => {
-      const nextMuted = !audio.isMuted()
-      audio.setMuted(nextMuted)
-      hud.setMuted(nextMuted)
+      toggleMute(audio, hud)
     },
   })
   hud.setTarget(parMs)
@@ -250,12 +225,9 @@ async function runLevel(
   // first frame the run reaches 'finished' — not every frame afterwards.
   let finishResult: { medal: Medal; best: BestRecord } | null = null
 
-  // Post-finish "off-the-edge" coda bookkeeping (see constants above): time
-  // since the finish-line crossing, whether the fall scream has fired, and
-  // whether the finish overlay has been revealed yet.
-  let msSinceFinish = 0
-  let fallScreamPlayed = false
-  let revealOverlay = false
+  // Post-finish "off-the-edge" coda (see finishCoda.ts): the car keeps rolling
+  // off the end of the track before the finish overlay is revealed.
+  let coda = INITIAL_FINISH_CODA
 
   // ── Draw-box ──────────────────────────────────────────────────────────────
   const drawBox = createDrawBox((id) => {
@@ -295,14 +267,10 @@ async function runLevel(
         vehicle.applyDrive()
       } else if (run.phase === 'finished') {
         // Post-finish coda: keep driving for a moment so the car visibly
-        // rolls off the end of the track (see POST_FINISH_ROLL_MS) instead
-        // of hard-stopping right at the line, then cut power.
-        if (msSinceFinish < POST_FINISH_ROLL_MS) {
-          vehicle.setThrottle(1)
-          vehicle.applyDrive()
-        } else {
-          vehicle.setThrottle(0)
-        }
+        // rolls off the end of the track, then cut power.
+        const throttle = postFinishThrottle(coda.msSinceFinish)
+        vehicle.setThrottle(throttle)
+        if (throttle > 0) vehicle.applyDrive()
       }
 
       // Self-right / anti-stuck assist runs every step (all phases) so the car
@@ -324,16 +292,9 @@ async function runLevel(
     // results screen. Purely cosmetic — run.elapsedMs/finishResult (below)
     // are already locked in by tickRun's finish transition above.
     if (run.phase === 'finished') {
-      msSinceFinish += frameMs
-
-      if (!fallScreamPlayed && hasFallenOffEdge(vehicle.position().y, FALL_THROUGH_Y)) {
-        fallScreamPlayed = true
-        audio.fallScream()
-      }
-
-      if (!revealOverlay && (fallScreamPlayed || msSinceFinish >= POST_FINISH_FALL_TIMEOUT_MS)) {
-        revealOverlay = true
-      }
+      const step = stepFinishCoda(coda, frameMs, vehicle.position().y)
+      coda = step.coda
+      if (step.playScream) audio.fallScream()
     }
 
     // ── HUD update ───────────────────────────────────────────────────────
@@ -353,12 +314,10 @@ async function runLevel(
         const best = saveLevelResult(store, level.number, run.elapsedMs, medal)
         finishResult = { medal, best }
         audio.finish(medal)
-        if (medal !== 'none') {
-          const pos = vehicle.position()
-          scene.medalCelebration(medal, pos.x, pos.y)
-        }
+        const pos = vehicle.position()
+        scene.medalCelebration(medal, pos.x, pos.y)
       }
-      if (revealOverlay) {
+      if (coda.revealOverlay) {
         hud.showFinish({
           elapsedMs: run.elapsedMs,
           medal: finishResult.medal,
@@ -407,15 +366,7 @@ async function runEndless(
 ): Promise<void> {
   // ── Build subsystems ──────────────────────────────────────────────────────
   const course = generateEndlessCourse({ seed })
-  const world = await createWorld(course)
-
-  // Spawn vehicle slightly above start so it settles under gravity.
-  const vehicle = createVehicle(world, { x: course.startX + 2, y: 2 })
-
-  // Silent settle: let the vehicle land on the terrain before rendering.
-  for (let i = 0; i < SETTLE_STEPS; i++) {
-    world.step()
-  }
+  const { world, vehicle } = await spawnSettledVehicle(course)
 
   // One theme per run, chosen deterministically from the same seed as the track.
   const theme = THEMES[pickTheme(seed)]
@@ -437,9 +388,7 @@ async function runEndless(
       location.reload()
     },
     onToggleMute: () => {
-      const nextMuted = !audio.isMuted()
-      audio.setMuted(nextMuted)
-      hud.setMuted(nextMuted)
+      toggleMute(audio, hud)
     },
   })
   hud.setMuted(audio.isMuted())
