@@ -47,7 +47,8 @@ export function emptyRecord(): Record {
  * same run. Pure — returns a new object, never mutates `prev`.
  */
 export function updateRecord(prev: Record, elapsedMs: number, medal: Medal): Record {
-  const bestMs = prev.bestMs === null || elapsedMs < prev.bestMs ? elapsedMs : prev.bestMs
+  const bestMs = prev.bestMs === null ? elapsedMs : Math.min(elapsedMs, prev.bestMs)
+  // Stryker disable next-line EqualityOperator: equal ranks mean the same medal, so > and >= agree
   const bestMedal = medalRank(medal) > medalRank(prev.bestMedal) ? medal : prev.bestMedal
   return { bestMs, bestMedal }
 }
@@ -64,12 +65,25 @@ const VALID_MEDALS: readonly Medal[] = ['none', 'bronze', 'silver', 'gold']
 
 /** Type-guard: is `value` a well-formed, persisted Record? */
 function isRecord(value: unknown): value is Record {
-  if (typeof value !== 'object' || value === null) return false
-  const candidate = value as { bestMs?: unknown; bestMedal?: unknown }
-  const bestMsOk = candidate.bestMs === null || typeof candidate.bestMs === 'number'
-  const bestMedalOk =
-    typeof candidate.bestMedal === 'string' && VALID_MEDALS.includes(candidate.bestMedal as Medal)
-  return bestMsOk && bestMedalOk
+  const { bestMs, bestMedal } = (value ?? {}) as { bestMs?: unknown; bestMedal?: unknown }
+  return (
+    (bestMs === null || typeof bestMs === 'number') && VALID_MEDALS.includes(bestMedal as Medal)
+  )
+}
+
+/** The record stored under `key`: null when the key is absent or unreadable. */
+function readRecord(store: KeyValueStore, key: string): Record | null {
+  const raw = store.get(key)
+  // Stryker disable next-line ConditionalExpression: JSON.parse(null) yields null, which isRecord rejects anyway
+  if (raw === null) return null
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  return isRecord(parsed) ? parsed : null
 }
 
 /**
@@ -78,15 +92,7 @@ function isRecord(value: unknown): value is Record {
  * back to `emptyRecord()` rather than throwing.
  */
 export function loadRecord(store: KeyValueStore, difficulty: Difficulty): Record {
-  const raw = store.get(keyFor(difficulty))
-  if (raw === null) return emptyRecord()
-
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    return isRecord(parsed) ? parsed : emptyRecord()
-  } catch {
-    return emptyRecord()
-  }
+  return readRecord(store, keyFor(difficulty)) ?? emptyRecord()
 }
 
 /**
@@ -122,15 +128,7 @@ function keyForLevel(levelNumber: number): string {
  * key, invalid JSON, or a wrong-shaped value — all fall back to `emptyRecord()`.
  */
 export function loadLevelRecord(store: KeyValueStore, levelNumber: number): Record {
-  const raw = store.get(keyForLevel(levelNumber))
-  if (raw === null) return emptyRecord()
-
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    return isRecord(parsed) ? parsed : emptyRecord()
-  } catch {
-    return emptyRecord()
-  }
+  return readRecord(store, keyForLevel(levelNumber)) ?? emptyRecord()
 }
 
 /**
@@ -173,13 +171,8 @@ function isLevelBeaten(store: KeyValueStore, levelNumber: number): boolean {
 /** Is this level's stored record present but unparseable (as opposed to
  *  simply never having been saved)? */
 function isLevelRecordUnreadable(store: KeyValueStore, levelNumber: number): boolean {
-  const raw = store.get(keyForLevel(levelNumber))
-  if (raw === null) return false
-  try {
-    return !isRecord(JSON.parse(raw))
-  } catch {
-    return true
-  }
+  const key = keyForLevel(levelNumber)
+  return store.get(key) !== null && readRecord(store, key) === null
 }
 
 /**
@@ -205,7 +198,7 @@ export function isLevelUnlocked(store: KeyValueStore, levelNumber: number): bool
  */
 export function highestUnlocked(store: KeyValueStore): number {
   let highest = 1
-  while (highest < CAMPAIGN_SIZE && isLevelUnlocked(store, highest + 1)) {
+  while (isLevelUnlocked(store, highest + 1)) {
     highest++
   }
   return highest
@@ -219,16 +212,18 @@ export function highestUnlocked(store: KeyValueStore): number {
 
 const ENDLESS_BEST_KEY = 'gurpil.endless.best'
 
+/** Finite, non-negative distances pass through; anything else reads as 0. */
+function sanitizeDistance(distance: number): number {
+  return Number.isFinite(distance) ? Math.max(0, distance) : 0
+}
+
 /**
- * Load the best endless distance ever recorded. Tolerates a missing key, a
- * non-numeric value, NaN/Infinity, or a negative value — all fall back to 0.
+ * Load the best endless distance ever recorded. Tolerates a missing key
+ * (`Number(null)` is 0), a non-numeric value, NaN/Infinity, or a negative
+ * value — all fall back to 0.
  */
 export function loadEndlessBest(store: KeyValueStore): number {
-  const raw = store.get(ENDLESS_BEST_KEY)
-  if (raw === null) return 0
-  const value = Number(raw)
-  if (!Number.isFinite(value) || value < 0) return 0
-  return value
+  return sanitizeDistance(Number(store.get(ENDLESS_BEST_KEY)))
 }
 
 /**
@@ -236,8 +231,7 @@ export function loadEndlessBest(store: KeyValueStore): number {
  * (possibly improved) best. A negative distance is treated as 0. Only improves.
  */
 export function saveEndlessDistance(store: KeyValueStore, distance: number): number {
-  const candidate = Number.isFinite(distance) && distance > 0 ? distance : 0
-  const best = Math.max(loadEndlessBest(store), candidate)
+  const best = Math.max(loadEndlessBest(store), sanitizeDistance(distance))
   store.set(ENDLESS_BEST_KEY, String(best))
   return best
 }
