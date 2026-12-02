@@ -20,6 +20,7 @@
 import { classifyStroke } from '../core/classifyStroke'
 import type { Point } from '../core/classifyStroke'
 import { SHAPES } from '../core/shapes'
+import { hexToCss } from '../core/color'
 import type { ShapeId } from '../core/shapes'
 import { t } from './i18n'
 import type { MessageKey } from './i18n'
@@ -152,11 +153,7 @@ export function createDrawBox(onShape: (id: ShapeId) => void): DrawBox {
       container.style.borderColor = IDLE_BORDER_COLOR
     }
 
-    const colorHex = SHAPES[id].colorHex
-    const r = (colorHex >> 16) & 0xff
-    const g = (colorHex >> 8) & 0xff
-    const b = colorHex & 0xff
-    const cssColor = `rgb(${r},${g},${b})`
+    const cssColor = hexToCss(SHAPES[id].colorHex)
 
     container.style.borderColor = cssColor
 

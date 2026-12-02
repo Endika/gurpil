@@ -25,6 +25,7 @@ import {
   loadEndlessBest,
   type KeyValueStore,
 } from '../core/records'
+import { hexToCss } from '../core/color'
 import { THEMES, type ThemeId } from '../core/theme'
 import { t } from './i18n'
 import type { MessageKey } from './i18n'
@@ -108,11 +109,6 @@ const LOCK_ICON = '🔒'
 /** Decorative glyph for the endless entry (visual only). */
 const ENDLESS_ICON = '♾️'
 
-/** Convert a theme's 0xRRGGBB hex `number` to a CSS `#rrggbb` string. Pure. */
-function hexColor(color: number): string {
-  return `#${(color >>> 0).toString(16).padStart(6, '0').slice(-6)}`
-}
-
 // ─── Public API ─────────────────────────────────────────────────────────────
 
 export interface LevelSelect {
@@ -167,7 +163,7 @@ function buildCard(level: Level, opts: LevelSelectOptions): HTMLElement {
   card.type = 'button'
   card.className = `level-card${view.locked ? ' level-card--locked' : ''}`
   card.dataset['level'] = String(level.number)
-  card.style.setProperty('--level-tint', hexColor(theme.skyHorizon))
+  card.style.setProperty('--level-tint', hexToCss(theme.skyHorizon))
   // Staggers the grid's entrance animation card-by-card (see .level-card in
   // styles.css) — purely cosmetic, read by CSS only.
   card.style.setProperty('--card-i', String(level.number - 1))
