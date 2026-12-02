@@ -36,6 +36,7 @@ import type { Theme } from '../core/theme'
 import type { Vehicle } from '../physics/vehicle'
 import type { Medal } from '../core/medal'
 import { SHAPES } from '../core/shapes'
+import { hexToCss } from '../core/color'
 import type { ShapeId } from '../core/shapes'
 import {
   buildTerrainMesh,
@@ -881,12 +882,6 @@ const SKY_GRADIENT_HEIGHT = 256
 // so e.g. lava/desert read hazier and snow reads clearer.
 
 const FOG_NEAR = 105
-
-/** Convert a hex color number (0xRRGGBB) to a `#rrggbb` CSS string for the 2D
- *  canvas gradient. */
-function hexToCss(hex: number): string {
-  return '#' + (hex & 0xffffff).toString(16).padStart(6, '0')
-}
 
 // ─── Directional-light shadows ──────────────────────────────────────────────────
 // The sun casts soft shadows. Both the light and its target follow the vehicle
