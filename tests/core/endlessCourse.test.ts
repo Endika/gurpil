@@ -5,7 +5,7 @@
  * sensible shape strategy, proving the ramp has no dead-ends.
  */
 
-import { describe, it, expect, beforeAll } from 'vitest'
+import { describe, it, expect, beforeAll, beforeEach } from 'vitest'
 import RAPIER from '@dimforge/rapier2d-compat'
 import { generateEndlessCourse, zoneAt, type Course, type TerrainKind } from '../../src/core/course'
 import { CHECKPOINT_SPACING } from '../../src/core/endless'
@@ -40,7 +40,10 @@ describe('generateEndlessCourse — determinism', () => {
 // ─── Structure ────────────────────────────────────────────────────────────────
 
 describe('generateEndlessCourse — structure', () => {
-  const course = generateEndlessCourse({ seed: 7 })
+  let course: Course
+  beforeEach(() => {
+    course = generateEndlessCourse({ seed: 7 })
+  })
 
   it('is VERY long (far longer than a normal generated course)', () => {
     expect(course.finishX - course.startX).toBeGreaterThan(5000)

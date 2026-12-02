@@ -55,6 +55,13 @@ describe('i18n', () => {
       const fresh = await import('../../src/ui/i18n')
       expect(fresh.t(key)).toBe(expected)
     })
+
+    it('a freshly loaded module falls back to exactly "en" for an unsupported or missing tag', async () => {
+      vi.resetModules()
+      const fresh = await import('../../src/ui/i18n')
+      expect(fresh.pickLocale('de-DE')).toBe('en')
+      expect(fresh.pickLocale(undefined)).toBe('en')
+    })
   })
 
   describe('resolveMessage', () => {

@@ -284,6 +284,13 @@ describe('isLevelUnlocked / highestUnlocked', () => {
     expect(highestUnlocked(store)).toBe(4)
   })
 
+  it('keeps a level locked when its predecessor has a readable but unfinished record', () => {
+    const store = createMemoryStore()
+    store.set('gurpil.levelRecord.1', '{"bestMs":null,"bestMedal":"none"}')
+    saveLevelResult(store, 2, 4000, 'silver')
+    expect(isLevelUnlocked(store, 2)).toBe(false)
+  })
+
   it('keeps a level with its own record locked while its predecessor was never played', () => {
     const store = createMemoryStore()
     saveLevelResult(store, 1, 5000, 'gold')
