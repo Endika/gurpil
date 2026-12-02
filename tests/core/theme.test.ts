@@ -123,11 +123,18 @@ describe('pickTheme', () => {
     }
   })
 
-  it('can return different themes across different seeds (not constant)', () => {
-    const seen = new Set<ThemeId>()
-    for (let seed = 0; seed < 500; seed++) seen.add(pickTheme(seed))
-    // Over a wide seed spread it should reach more than one theme; ideally all.
-    expect(seen.size).toBeGreaterThan(1)
+  it('maps the first seeds to fixed themes (saved seeds must keep their look)', () => {
+    const picked = [0, 1, 2, 3, 4, 5, 6, 7].map(pickTheme)
+    expect(picked).toEqual([
+      'desert',
+      'grassland',
+      'snow',
+      'lava',
+      'desert',
+      'desert',
+      'night',
+      'lava',
+    ])
   })
 
   it('reaches every theme across a wide seed spread', () => {

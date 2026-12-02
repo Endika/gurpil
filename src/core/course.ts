@@ -19,6 +19,7 @@
  */
 
 import type { Point } from './classifyStroke'
+import { mulberry32 } from './prng'
 
 // ─── Public types ──────────────────────────────────────────────────────────────
 
@@ -292,12 +293,7 @@ function assembleCourse(
   }
 }
 
-// ─── Zone location helpers (for tests + later stages) ─────────────────────────
-
-/** All zones of a given kind, in order. */
-export function zonesOf(course: Course, kind: TerrainKind): Zone[] {
-  return course.zones.filter((z) => z.kind === kind)
-}
+// ─── Zone location helpers ────────────────────────────────────────────────────
 
 /** The first zone of a given kind, or undefined if the course has none. */
 export function firstZoneOf(course: Course, kind: TerrainKind): Zone | undefined {
@@ -438,21 +434,7 @@ export function buildCourse(): Course {
 //  SEEDED, DIFFICULTY-BASED GENERATOR
 // ═══════════════════════════════════════════════════════════════════════════════
 
-// ─── Seeded PRNG (mulberry32) — deterministic, no Math.random/Date ────────────
-
-/**
- * mulberry32: a tiny, fast, deterministic 32-bit PRNG. Same seed → same stream.
- * Returns a function yielding floats in [0, 1).
- */
-function mulberry32(seed: number): () => number {
-  let a = seed >>> 0
-  return function (): number {
-    a = (a + 0x6d2b79f5) | 0
-    let t = Math.imul(a ^ (a >>> 15), 1 | a)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
+// ─── Seeded PRNG — deterministic, no Math.random/Date ──────────────────────────
 
 type Rng = () => number
 
@@ -493,7 +475,7 @@ interface DifficultyParams {
   /** Number of hazard zones between the start and end flats (inclusive range). */
   hazardCount: [number, number]
   /** Which hazard kinds may appear at this difficulty. */
-  hazards: readonly TerrainKind[]
+  hazards: readonly HazardKind[]
   /** Uphill grade (rise/run) range; clamped to UPHILL_MAX_GRADE. */
   hillGrade: [number, number]
   /** Uphill total (up-and-over) length range (metres). */
@@ -775,7 +757,10 @@ function bridgeZone(rng: Rng, xStart: number, p: DifficultyParams): BuiltZone {
   }
 }
 
-function buildHazard(kind: TerrainKind, rng: Rng, xStart: number, p: DifficultyParams): BuiltZone {
+/** The terrain kinds the generator draws as hazards (flat is only the run-in and run-out). */
+type HazardKind = Exclude<TerrainKind, 'flat'>
+
+function buildHazard(kind: HazardKind, rng: Rng, xStart: number, p: DifficultyParams): BuiltZone {
   switch (kind) {
     case 'rocky':
       return rockyZone(rng, xStart, p)
@@ -793,8 +778,6 @@ function buildHazard(kind: TerrainKind, rng: Rng, xStart: number, p: DifficultyP
       return waterZone(rng, xStart, p)
     case 'bridge':
       return bridgeZone(rng, xStart, p)
-    case 'flat':
-      return flatZone(xStart, Math.round(randRange(rng, p.mudLen[0], p.mudLen[1])))
   }
 }
 
@@ -880,7 +863,7 @@ const ENDLESS_RAMP_UNLOCK = 0.12
 const ENDLESS_ICE_UNLOCK = 0.24
 
 /** Gentle hazard palette used at the very start (no ramps, no ice). */
-const ENDLESS_HAZARDS_GENTLE: readonly TerrainKind[] = [
+const ENDLESS_HAZARDS_GENTLE: readonly HazardKind[] = [
   'rocky',
   'uphill',
   'mud',
@@ -937,8 +920,8 @@ function endlessParamsAt(t: number): DifficultyParams {
 }
 
 /** Hazard palette at ramp progress t: gentle early, unlocking ramps then ice. */
-function endlessHazardsAt(t: number): readonly TerrainKind[] {
-  const kinds: TerrainKind[] = [...ENDLESS_HAZARDS_GENTLE]
+function endlessHazardsAt(t: number): readonly HazardKind[] {
+  const kinds: HazardKind[] = [...ENDLESS_HAZARDS_GENTLE]
   if (t >= ENDLESS_RAMP_UNLOCK) kinds.push('ramp')
   if (t >= ENDLESS_ICE_UNLOCK) kinds.push('ice')
   return kinds
