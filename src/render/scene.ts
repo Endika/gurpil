@@ -37,6 +37,17 @@ import type { Vehicle } from '../physics/vehicle'
 import type { Medal } from '../core/medal'
 import { SHAPES } from '../core/shapes'
 import { hexToCss } from '../core/color'
+import { CAM_FOV_Y, CAM_Y_OFFSET, followAxis, requiredCameraDistance } from './cameraRig'
+import {
+  MAX_CONFETTI_COUNT,
+  confettiCountForMedal,
+  isSparking,
+  isSplashing,
+  stepLandingDust,
+  swapFlashProgress,
+  swapPopProgress,
+  swapPopScale,
+} from './effects'
 import type { ShapeId } from '../core/shapes'
 import {
   buildTerrainMesh,
@@ -48,24 +59,6 @@ import { wheelGeometry, wheelGeometryBounds, WHEEL_VISUAL_RADIUS } from './wheel
 import { buildScenery } from './scenery'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
-
-/**
- * Vertical field of view of the perspective camera (degrees). Kept modest so
- * the 3/4 view reads as a gentle perspective, not a wide-angle fish-eye that
- * would distort the terrain profile and wheels.
- */
-const CAM_FOV_Y = 34
-
-/**
- * Minimum HALF-width of track the camera always shows around the car (game
- * metres) — the "track ahead" budget. Full visible width is 2× this. In
- * portrait (narrow) the required camera distance is grown so this much width
- * is still visible; in landscape the height minimum dominates.
- */
-const MIN_VISIBLE_HALF_WIDTH = 7
-
-/** Minimum HALF-height the camera always shows around the car (game metres). */
-const MIN_VISIBLE_HALF_HEIGHT = 6
 
 /**
  * View-offset direction from the look target to the camera — a GENTLE 3/4:
@@ -81,31 +74,6 @@ const CAM_VIEW_DIR = new THREE.Vector3(0.12, 0.2, 1).normalize()
 /** Camera near/far planes — far must clear the most distant parallax hill. */
 const CAM_NEAR = 0.5
 const CAM_FAR = 400
-
-/**
- * Required camera-to-target distance for a viewport aspect (w/h) so that BOTH
- * minimums (MIN_VISIBLE_HALF_WIDTH, MIN_VISIBLE_HALF_HEIGHT) are guaranteed at
- * the target's depth. The visible half-height at distance d is d·tan(fovY/2)
- * and the half-width is that × aspect, so we take the tighter (larger-distance)
- * of the vertical and horizontal fits. In portrait aspect < 1, so the
- * horizontal fit dominates and the camera is pushed further back — keeping the
- * track-ahead budget met in any orientation.
- */
-function requiredCameraDistance(aspect: number): number {
-  const t = Math.tan(THREE.MathUtils.degToRad(CAM_FOV_Y) / 2)
-  const distForHeight = MIN_VISIBLE_HALF_HEIGHT / t
-  const distForWidth = MIN_VISIBLE_HALF_WIDTH / (t * aspect)
-  return Math.max(distForHeight, distForWidth)
-}
-
-/**
- * How far the camera leads/lags the vehicle in x (lerp factor per frame).
- * 1.0 = instant snap; lower = smoother follow.
- */
-const CAM_LERP = 0.1
-
-/** Camera y offset: keeps the car slightly below centre for sky headroom. */
-const CAM_Y_OFFSET = 2
 
 /** z position of the chassis mesh. */
 const CHASSIS_Z = 0
@@ -346,14 +314,6 @@ const MAX_PIXEL_RATIO = 2
 // space (direct children of `scene`, not of the tilting `body` sub-group) so
 // they trail behind the wheel instead of rotating with the chassis.
 
-/**
- * Forward speed (m/s, chassis.linvel().x) above which sparks start flying.
- * The HUD's speed gauge treats MAX_DISPLAY_SPEED=8 as "full"; this is set a
- * bit below the fastest shape's actual top speed so sparks read as a
- * near/at-max-speed cue rather than firing at everyday speeds.
- */
-const SPARK_SPEED_THRESHOLD = 6.5
-
 /** Size of the reusable spark pool. Small on purpose — a sparkle, not a fire. */
 const SPARK_POOL_SIZE = 12
 
@@ -390,18 +350,6 @@ const SPARK_Z = WHEEL_Z
 
 /** Bright warm spark colors — sparks pick one of these at spawn for variety. */
 const SPARK_COLORS = [0xfff3b0, 0xffd23f, 0xff9f1c]
-
-interface Spark {
-  mesh: THREE.Mesh
-  velocity: THREE.Vector3
-  /** Seconds remaining before this spark expires and can be respawned. Zero
-   *  (or less) means the spark is dead and available for respawn. */
-  life: number
-  /** Total lifetime this spark was spawned with, for fade/shrink easing. */
-  maxLife: number
-  /** Size (scale) this spark was spawned with, for the shrink-over-life ease. */
-  baseSize: number
-}
 
 // ─── Shared pooled-particle infrastructure ─────────────────────────────────────
 // The four effects below (landing dust, water splash, checkpoint burst, medal
@@ -541,35 +489,6 @@ const WHEEL_CONTACT_OFFSET_Y = -WHEEL_VISUAL_RADIUS * 0.9
 // the chassis's downward vertical velocity (falling fast one frame, no longer
 // falling fast the next), so it fires for any hard landing, not only ramps.
 
-/**
- * Downward chassis vertical velocity (m/s) the frame BEFORE landing must have
- * reached, for a puff to count as a genuine hard landing rather than every
- * tiny bounce over rocky terrain.
- */
-export const LANDING_FALL_SPEED_MIN = 4.5
-
-/**
- * Vertical velocity (m/s) the chassis must have recovered to (or past) THIS
- * frame for the fall to count as "arrested" by the ground. Kept slightly
- * negative (not exactly 0) so a landing that still settles a touch still
- * counts.
- */
-export const LANDING_ARREST_THRESHOLD = -1.5
-
-/** Minimum time (seconds) between two landing puffs, so a bouncy landing on
- *  rough ground can't spam bursts every frame. */
-const LANDING_COOLDOWN_SEC = 0.35
-
-/**
- * True when the chassis's vertical velocity shows a genuine hard landing THIS
- * frame: it was falling at least LANDING_FALL_SPEED_MIN one frame ago, and by
- * this frame that fall has already been arrested. Pure and WebGL-free so it
- * can be unit tested directly.
- */
-export function detectLanding(prevVelY: number, currVelY: number): boolean {
-  return prevVelY <= -LANDING_FALL_SPEED_MIN && currVelY >= LANDING_ARREST_THRESHOLD
-}
-
 /** Size of the reusable dust pool. */
 const DUST_POOL_SIZE = 20
 
@@ -621,10 +540,6 @@ function buildDustPool(theme: Theme): Particle[] {
 // WATER zone and is actually moving — a continuous, sparse spray using the
 // same pooled-respawn-while-active pattern as the max-speed sparks (as
 // opposed to the one-off bursts below).
-
-/** Forward speed (m/s) below which the car counts as stationary in water — no
- *  splash while just sitting still. */
-const SPLASH_MIN_SPEED = 0.4
 
 /** Size of the reusable splash pool. */
 const SPLASH_POOL_SIZE = 14
@@ -749,16 +664,8 @@ function buildCheckpointPool(): Particle[] {
 // brighter the higher the medal; 'none' fires nothing. Triggered explicitly
 // from game.ts on the finish transition via `medalCelebration()`.
 
-/** Confetti piece count per medal — the "bigger for gold" half of the brief. */
-const CONFETTI_COUNT_BY_MEDAL: Record<Medal, number> = {
-  none: 0,
-  bronze: 14,
-  silver: 22,
-  gold: 36,
-}
-
 /** Pool sized for the biggest (gold) burst. */
-const CONFETTI_POOL_SIZE = Math.max(...Object.values(CONFETTI_COUNT_BY_MEDAL))
+const CONFETTI_POOL_SIZE = MAX_CONFETTI_COUNT
 
 /** Confetti palette per medal — the "brighter for gold" half of the brief
  *  (gold's palette leans hot yellow/gold rather than a generic rainbow). */
@@ -782,13 +689,6 @@ const CONFETTI_Y_OFFSET = 1.4
 const CONFETTI_Z = WHEEL_Z
 /** Flat, fleck-like box so pieces read as confetti rather than round sparkles. */
 const CONFETTI_DEPTH = 0.25
-
-/** How many confetti pieces a given medal earns — 'none' earns zero, so
- *  callers can skip triggering the celebration entirely. Pure and WebGL-free
- *  so it can be unit tested directly. */
-export function confettiCountForMedal(medal: Medal): number {
-  return CONFETTI_COUNT_BY_MEDAL[medal]
-}
 
 function buildConfettiPool(): Particle[] {
   const geometry = new THREE.BoxGeometry(1, 1, CONFETTI_DEPTH)
@@ -841,24 +741,6 @@ const SPOKE_FRONT_MARGIN = 0.02
 const SPOKE_Z = WHEEL_HALF_DEPTH + SPOKE_FRONT_MARGIN
 
 // ─── Juice animation constants ────────────────────────────────────────────────
-
-/**
- * Peak scale multiplier during the swap pop (applied to wheel meshes).
- * 1.35 gives a snappy but not jarring "pop".
- */
-const JUICE_SCALE_PEAK = 1.35
-
-/**
- * Total duration of the scale-pop animation in seconds.
- * Pop reaches peak at half this time, then eases back to 1.
- */
-const JUICE_SCALE_DURATION = 0.25
-
-/**
- * Total duration of the color-flash animation in seconds.
- * Briefly flashes white then settles to the shape's color.
- */
-const JUICE_FLASH_DURATION = 0.18
 
 /** Color used for the flash peak (pure white). */
 const JUICE_FLASH_COLOR = 0xffffff
@@ -1163,7 +1045,7 @@ export function createScene(course: Course, theme: Theme): Scene3D {
   // ── Landing-dust detection state ─────────────────────────────────────────────
   // Vertical chassis velocity from the previous frame, so detectLanding() can
   // compare it against this frame's. Seconds remaining before another landing
-  // puff is allowed (see LANDING_COOLDOWN_SEC).
+  // puff is allowed.
   let prevChassisVelY = 0
   let dustCooldown = 0
 
@@ -1211,8 +1093,9 @@ export function createScene(course: Course, theme: Theme): Scene3D {
 
       // ── Landing dust ─────────────────────────────────────────────────────────
       const chassisVelY = vehicle.chassis.linvel().y
-      dustCooldown -= dtSec
-      if (dustCooldown <= 0 && detectLanding(prevChassisVelY, chassisVelY)) {
+      const landing = stepLandingDust(dustCooldown, prevChassisVelY, chassisVelY, dtSec)
+      dustCooldown = landing.cooldownSec
+      if (landing.burst) {
         const halfBurst = Math.floor(DUST_BURST_COUNT / 2)
         spawnRadialBurst(
           dustPool,
@@ -1242,14 +1125,13 @@ export function createScene(course: Course, theme: Theme): Scene3D {
           DUST_SIZE_MIN,
           DUST_SIZE_MAX,
         )
-        dustCooldown = LANDING_COOLDOWN_SEC
       }
       prevChassisVelY = chassisVelY
       integrateParticlePool(dustPool, dtSec, DUST_GRAVITY)
 
       // ── Water splash ────────────────────────────────────────────────────────
       const overWater = zoneAt(course, ct.x)?.kind === 'water'
-      const splashActive = overWater && Math.abs(forwardSpeed) > SPLASH_MIN_SPEED
+      const splashActive = isSplashing(overWater, forwardSpeed)
       updateSplash(
         splashPool,
         splashActive,
@@ -1296,20 +1178,11 @@ export function createScene(course: Course, theme: Theme): Scene3D {
         juice.scaleElapsed += dtSec
         juice.flashElapsed += dtSec
 
-        // Scale pop: ramp up to peak at t=duration/2, back down to 1 by t=duration.
-        // Use a symmetric triangle wave clamped to [1, JUICE_SCALE_PEAK].
-        let scale: number
-        const scaleProg = Math.min(juice.scaleElapsed / JUICE_SCALE_DURATION, 1)
-        if (scaleProg < 0.5) {
-          // Rising: 0 → JUICE_SCALE_PEAK
-          scale = 1 + (JUICE_SCALE_PEAK - 1) * (scaleProg / 0.5)
-        } else {
-          // Falling: JUICE_SCALE_PEAK → 1
-          scale = 1 + (JUICE_SCALE_PEAK - 1) * ((1 - scaleProg) / 0.5)
-        }
+        const scaleProg = swapPopProgress(juice.scaleElapsed)
+        const scale = swapPopScale(scaleProg)
 
         // Color flash: lerp from white → targetColor over flash duration.
-        const flashProg = Math.min(juice.flashElapsed / JUICE_FLASH_DURATION, 1)
+        const flashProg = swapFlashProgress(juice.flashElapsed)
         const flashColor = new THREE.Color(JUICE_FLASH_COLOR)
         flashColor.lerp(juice.targetColor, flashProg)
 
@@ -1345,8 +1218,8 @@ export function createScene(course: Course, theme: Theme): Scene3D {
       // The camera sits at target + CAM_VIEW_DIR·camDist (the 3/4 offset); the
       // distance guarantees the min track width/height around the car for the
       // current aspect (recomputed on resize).
-      camX += (ct.x - camX) * CAM_LERP
-      camY += (ct.y + CAM_Y_OFFSET - camY) * CAM_LERP
+      camX = followAxis(camX, ct.x)
+      camY = followAxis(camY, ct.y + CAM_Y_OFFSET)
       camTarget.set(camX, camY, 0)
       camPos.copy(CAM_VIEW_DIR).multiplyScalar(camDist).add(camTarget)
       camera.position.copy(camPos)
@@ -1713,28 +1586,13 @@ function buildHillLayers(theme: Theme): HillLayer[] {
  * start. All sparks share one geometry; each gets its own material instance
  * (created once, here) since opacity/fade differs per spark over its life.
  */
-function buildSparkPool(): Spark[] {
-  const geometry = new THREE.TetrahedronGeometry(1)
-  const sparks: Spark[] = []
-  for (let i = 0; i < SPARK_POOL_SIZE; i++) {
-    const material = new THREE.MeshBasicMaterial({
-      color: SPARK_COLORS[i % SPARK_COLORS.length],
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    })
-    const mesh = new THREE.Mesh(geometry, material)
-    mesh.visible = false
-    sparks.push({
-      mesh,
-      velocity: new THREE.Vector3(),
-      life: 0,
-      maxLife: 1,
-      baseSize: SPARK_SIZE_MIN,
-    })
-  }
-  return sparks
+function buildSparkPool(): Particle[] {
+  return buildParticlePool(
+    SPARK_POOL_SIZE,
+    new THREE.TetrahedronGeometry(1),
+    SPARK_COLORS,
+    THREE.AdditiveBlending,
+  )
 }
 
 /**
@@ -1747,31 +1605,18 @@ function buildSparkPool(): Spark[] {
  * world coordinates (not group-local).
  */
 function updateSparks(
-  sparks: Spark[],
+  sparks: Particle[],
   forwardSpeed: number,
   rearWheelX: number,
   rearWheelY: number,
   dtSec: number,
 ): void {
-  const atMaxSpeed = Math.abs(forwardSpeed) >= SPARK_SPEED_THRESHOLD
+  const atMaxSpeed = isSparking(forwardSpeed)
   let spawnedThisFrame = 0
 
   for (const spark of sparks) {
     if (spark.life > 0) {
-      // ── Integrate a live spark ──────────────────────────────────────────
-      spark.life -= dtSec
-      spark.velocity.y += SPARK_GRAVITY * dtSec
-      spark.mesh.position.x += spark.velocity.x * dtSec
-      spark.mesh.position.y += spark.velocity.y * dtSec
-
-      if (spark.life <= 0) {
-        spark.mesh.visible = false
-      } else {
-        // Ease out over the remaining life: shrink and fade toward 0.
-        const lifeFrac = spark.life / spark.maxLife
-        spark.mesh.scale.setScalar(spark.baseSize * lifeFrac)
-        ;(spark.mesh.material as THREE.MeshBasicMaterial).opacity = lifeFrac
-      }
+      integrateParticle(spark, dtSec, SPARK_GRAVITY)
       continue
     }
 
