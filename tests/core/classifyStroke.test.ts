@@ -147,39 +147,48 @@ describe('classifyStroke', () => {
     })
   })
 
-  // ── Degenerate inputs ───────────────────────────────────────────────────────
+  // ── Boundaries and fallbacks ────────────────────────────────────────────────
 
-  describe('degenerate inputs', () => {
-    it('returns a valid ShapeId for empty input', () => {
-      const result = classifyStroke([])
-      expect(['circle', 'line', 'square', 'triangle']).toContain(result)
+  describe('boundaries and fallbacks', () => {
+    const pt = (x: number, y: number): Point => ({ x, y })
+
+    it.each([
+      ['two distinct points', [pt(0.1, 0.1), pt(0.9, 0.9)], 'line'],
+      ['points an epsilon apart', [pt(0, 0), pt(1e-9, 0)], 'line'],
+      ['points less than an epsilon apart', [pt(0, 0), pt(1e-10, 1e-10)], 'circle'],
+      ['points mirrored around the origin in x', [pt(-1, 0), pt(1, 0)], 'line'],
+      ['points mirrored around the origin in y', [pt(0, -1), pt(0, 1)], 'line'],
+      ['points mirrored around the origin in both', [pt(-1, -1), pt(1, 1)], 'line'],
+      ['empty input', [], 'circle'],
+      ['identical points', Array(20).fill(pt(0.2, 0.8)), 'circle'],
+      ['a single point', [pt(0.5, 0.5)], 'circle'],
+      ['an out-and-back stroke along one axis', [pt(0, 0), pt(1, 0), pt(0.1, 0)], 'line'],
+      ['an out-and-back stroke along a diagonal', [pt(0, 0), pt(1, 1), pt(0.1, 0.1)], 'circle'],
+    ] as const)('%s is a %s', (_name, stroke, expected) => {
+      expect(classifyStroke([...stroke])).toBe(expected)
     })
 
-    it('returns a valid ShapeId for single-point input', () => {
-      const result = classifyStroke([{ x: 0.5, y: 0.5 }])
-      expect(['circle', 'line', 'square', 'triangle']).toContain(result)
+    it('classifies an open half circle as a line', () => {
+      const arc = Array.from({ length: 30 }, (_, i) => {
+        const angle = (i / 29) * Math.PI
+        return pt(Math.cos(angle), Math.sin(angle))
+      })
+      expect(classifyStroke(arc)).toBe('line')
     })
 
-    it('returns a valid ShapeId for two identical points', () => {
-      const result = classifyStroke([
-        { x: 0.3, y: 0.7 },
-        { x: 0.3, y: 0.7 },
-      ])
-      expect(['circle', 'line', 'square', 'triangle']).toContain(result)
-    })
+    it.each([
+      [3, [pt(0, 0), pt(1, 2), pt(2, 0), pt(3, 2), pt(4, 0)], 'triangle'],
+      [4, [pt(0, 0), pt(1, 2), pt(2, 0), pt(3, 2), pt(4, 0), pt(5, 2), pt(6, 0)], 'square'],
+    ] as const)(
+      'classifies an open zigzag with %s sharp corners as a %s',
+      (_n, stroke, expected) => {
+        expect(classifyStroke([...stroke])).toBe(expected)
+      },
+    )
 
-    it('returns a valid ShapeId for many identical points', () => {
-      const pts: Point[] = Array(20).fill({ x: 0.2, y: 0.8 })
-      const result = classifyStroke(pts)
-      expect(['circle', 'line', 'square', 'triangle']).toContain(result)
-    })
-
-    it('returns a valid ShapeId for exactly two distinct points', () => {
-      const result = classifyStroke([
-        { x: 0.1, y: 0.1 },
-        { x: 0.9, y: 0.9 },
-      ])
-      expect(['circle', 'line', 'square', 'triangle']).toContain(result)
+    it.each([0.01, 100])('classifies a triangle drawn at scale %s as a triangle', (scale) => {
+      const scaled = makeTriangle().map((p) => pt(p.x * scale, p.y * scale))
+      expect(classifyStroke(scaled)).toBe('triangle')
     })
   })
 })
