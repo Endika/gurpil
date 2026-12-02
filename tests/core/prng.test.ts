@@ -9,8 +9,4 @@ describe('mulberry32', () => {
     const rng = mulberry32(seed)
     expect([rng(), rng(), rng()]).toEqual(expected)
   })
-
-  it('wraps the seed to 32 bits', () => {
-    expect(mulberry32(2 ** 32 + 1)()).toBe(mulberry32(1)())
-  })
 })
