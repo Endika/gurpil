@@ -22,9 +22,7 @@ import type { Course } from './course'
  */
 const PAR_REFERENCE_SPEED = 5.5
 
-/** Elapsed ≤ par × GOLD_MULT → gold. */
-const GOLD_MULT = 1.0
-/** Elapsed ≤ par × SILVER_MULT → silver. */
+/** Elapsed ≤ par → gold; ≤ par × SILVER_MULT → silver. */
 const SILVER_MULT = 1.3
 /** Elapsed ≤ par × BRONZE_MULT → bronze. Above this → no medal. */
 const BRONZE_MULT = 1.7
@@ -53,7 +51,7 @@ export function parTimeMs(course: Course): number {
  * elapsedMs never yields a better medal.
  */
 export function medalFor(elapsedMs: number, parMs: number): Medal {
-  if (elapsedMs <= parMs * GOLD_MULT) return 'gold'
+  if (elapsedMs <= parMs) return 'gold'
   if (elapsedMs <= parMs * SILVER_MULT) return 'silver'
   if (elapsedMs <= parMs * BRONZE_MULT) return 'bronze'
   return 'none'

@@ -4,9 +4,9 @@ import { generateCourse, buildCanonicalCourse } from '../../src/core/course'
 import type { Course } from '../../src/core/course'
 
 describe('parTimeMs', () => {
-  it('is positive for a real course', () => {
-    const course = buildCanonicalCourse()
-    expect(parTimeMs(course)).toBeGreaterThan(0)
+  it('is the distance over the reference speed, in milliseconds', () => {
+    const course: Course = { ...buildCanonicalCourse(), startX: 0, finishX: 11 }
+    expect(parTimeMs(course)).toBe(2000)
   })
 
   it('is monotonic in track distance: a longer track has a larger par', () => {
