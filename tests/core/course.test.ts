@@ -588,6 +588,18 @@ describe('generateCourse — zone shape per kind', () => {
     eggs: 0.6,
   }
 
+  it('fills a long rocky zone with several bumps, as many as the slope cap allows', () => {
+    const course = generateCourse({ difficulty: 'expert', seed: firstSeedWith('expert', 'rocky') })
+    const peaksPerZone = course.zones
+      .filter((z) => z.kind === 'rocky')
+      .map((z) => {
+        const ys = pointsInZone(course, z).map((p) => p.y)
+        return ys.filter((y, i) => i > 0 && i < ys.length - 1 && y > ys[i - 1] && y >= ys[i + 1])
+          .length
+      })
+    expect(Math.max(...peaksPerZone)).toBeGreaterThan(1)
+  })
+
   it('each zone has its own friction, and rocky/ice keep their profile', () => {
     for (const tier of ['medium', 'hard'] as const) {
       const p = DIFFICULTY_PARAMS[tier]
