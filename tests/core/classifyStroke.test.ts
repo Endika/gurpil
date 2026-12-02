@@ -154,7 +154,8 @@ describe('classifyStroke', () => {
 
     it.each([
       ['two distinct points', [pt(0.1, 0.1), pt(0.9, 0.9)], 'line'],
-      ['points an epsilon apart', [pt(0, 0), pt(1e-9, 0)], 'line'],
+      ['points an epsilon apart in x', [pt(0, 0), pt(1e-9, 0)], 'line'],
+      ['points an epsilon apart in y', [pt(0, 0), pt(0, 1e-9)], 'line'],
       ['points less than an epsilon apart', [pt(0, 0), pt(1e-10, 1e-10)], 'circle'],
       ['points mirrored around the origin in x', [pt(-1, 0), pt(1, 0)], 'line'],
       ['points mirrored around the origin in y', [pt(0, -1), pt(0, 1)], 'line'],

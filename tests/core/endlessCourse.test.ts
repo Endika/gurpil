@@ -64,6 +64,7 @@ describe('generateEndlessCourse — structure', () => {
   })
 
   it('every obstacle is a finite egg inside an eggs zone', () => {
+    expect(course.obstacles.length).toBeGreaterThan(0)
     for (const obs of course.obstacles) {
       expect(obs.kind).toBe('egg')
       expect(Number.isFinite(obs.x)).toBe(true)

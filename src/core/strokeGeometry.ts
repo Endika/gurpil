@@ -94,6 +94,7 @@ export function rdpSimplify(pts: Point[], eps: number): Point[] {
 
   let maxDist = 0
   let maxIdx = 0
+  // Stryker disable next-line EqualityOperator: the last point lies on the chord, so its distance never beats maxDist
   for (let i = 1; i < pts.length - 1; i++) {
     const d = distanceToChord(pts[i], a, b)
     if (d > maxDist) {

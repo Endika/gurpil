@@ -24,6 +24,7 @@
  */
 
 import { CAMPAIGN_SIZE } from '../core/campaign'
+import { parseStoredJson } from '../core/storedJson'
 
 /** Seeds are unsigned 32-bit integers. */
 const MAX_SEED = 0xffffffff
@@ -66,16 +67,7 @@ export function serializePendingRace(pending: PendingRace): string {
  * the level-select grid"). Pure.
  */
 export function parsePendingRace(raw: string | null): PendingRace | null {
-  // Stryker disable next-line ConditionalExpression: JSON.parse(null) yields null, which is rejected below anyway
-  if (raw === null) return null
-
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(raw)
-  } catch {
-    return null
-  }
-
+  const parsed = parseStoredJson(raw)
   const candidate = (parsed ?? {}) as { mode?: unknown; number?: unknown; seed?: unknown }
 
   if (candidate.mode === 'level' && isIntegerInRange(candidate.number, 1, CAMPAIGN_SIZE)) {
