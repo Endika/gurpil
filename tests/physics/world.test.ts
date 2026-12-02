@@ -165,17 +165,17 @@ describe('terrain coverage', () => {
     expect(colliderCount).toBeGreaterThanOrEqual(minExpected)
   })
 
-  it('world has at least as many static bodies as egg obstacles', async () => {
-    const course = buildCourse()
-    const pw = await createWorld(course)
+  it('gives each egg obstacle its own fixed ball collider of EGG_RADIUS at its position', async () => {
+    const egg = { kind: 'egg', x: 12, y: 0.5, variant: 'rock' } as const
+    const pw = await createWorld({ ...buildCourse(), obstacles: [egg] })
 
-    let fixedCount = 0
-    pw.raw.forEachRigidBody((body) => {
-      if (body.isFixed()) fixedCount++
+    const balls: { radius: number; x: number; y: number; fixed: boolean }[] = []
+    pw.raw.forEachCollider((collider) => {
+      if (collider.shapeType() !== RAPIER.ShapeType.Ball) return
+      const { x, y } = collider.translation()
+      balls.push({ radius: collider.radius(), x, y, fixed: collider.parent()?.isFixed() ?? false })
     })
 
-    // 1 ground body + 1 body per egg obstacle (minimum)
-    const eggCount = course.obstacles.filter((o) => o.kind === 'egg').length
-    expect(fixedCount).toBeGreaterThanOrEqual(1 + eggCount)
+    expect(balls).toEqual([{ radius: EGG_RADIUS, x: egg.x, y: egg.y, fixed: true }])
   })
 })

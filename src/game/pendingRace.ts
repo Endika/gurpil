@@ -25,6 +25,9 @@
 
 import { CAMPAIGN_SIZE } from '../core/campaign'
 
+/** Seeds are unsigned 32-bit integers. */
+const MAX_SEED = 0xffffffff
+
 export const PENDING_RACE_STORAGE_KEY = 'gurpil.pendingRace'
 
 /** A reload should boot directly into this campaign level (skipping the grid). */
@@ -44,14 +47,11 @@ export interface PendingEndless {
 /** What the next boot should land on: a campaign level OR an endless run. */
 export type PendingRace = PendingLevel | PendingEndless
 
-/** Is `n` a valid 1-based campaign level number (1 … CAMPAIGN_SIZE)? Pure. */
-function isValidLevelNumber(n: unknown): n is number {
-  return typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= CAMPAIGN_SIZE
-}
-
-/** Is `n` a valid endless seed (a non-negative uint32 integer)? Pure. */
-function isValidSeed(n: unknown): n is number {
-  return typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 0xffffffff
+/** Is `n` an integer within `min … max` (inclusive)? Pure. */
+function isIntegerInRange(n: unknown, min: number, max: number): n is number {
+  if (!Number.isInteger(n)) return false
+  const value = n as number
+  return value >= min && value <= max
 }
 
 /** Serialize a pending race to a storage-ready string. Pure. */
@@ -66,24 +66,23 @@ export function serializePendingRace(pending: PendingRace): string {
  * the level-select grid"). Pure.
  */
 export function parsePendingRace(raw: string | null): PendingRace | null {
+  // Stryker disable next-line ConditionalExpression: JSON.parse(null) yields null, which is rejected below anyway
   if (raw === null) return null
 
+  let parsed: unknown
   try {
-    const parsed: unknown = JSON.parse(raw)
-    if (typeof parsed !== 'object' || parsed === null) return null
-
-    const candidate = parsed as { mode?: unknown; number?: unknown; seed?: unknown }
-
-    if (candidate.mode === 'level') {
-      return isValidLevelNumber(candidate.number)
-        ? { mode: 'level', number: candidate.number }
-        : null
-    }
-    if (candidate.mode === 'endless') {
-      return isValidSeed(candidate.seed) ? { mode: 'endless', seed: candidate.seed } : null
-    }
-    return null
+    parsed = JSON.parse(raw)
   } catch {
     return null
   }
+
+  const candidate = (parsed ?? {}) as { mode?: unknown; number?: unknown; seed?: unknown }
+
+  if (candidate.mode === 'level' && isIntegerInRange(candidate.number, 1, CAMPAIGN_SIZE)) {
+    return { mode: 'level', number: candidate.number }
+  }
+  if (candidate.mode === 'endless' && isIntegerInRange(candidate.seed, 0, MAX_SEED)) {
+    return { mode: 'endless', seed: candidate.seed }
+  }
+  return null
 }

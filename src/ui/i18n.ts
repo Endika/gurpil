@@ -33,21 +33,12 @@ const SUPPORTED_LOCALES: readonly string[] = Object.keys(LOCALES)
  * Pure — no DOM/navigator access — so it's directly unit-testable.
  */
 export function pickLocale(languageTag: string | undefined | null): string {
-  if (languageTag === undefined || languageTag === null || languageTag === '') {
-    return DEFAULT_LOCALE
-  }
-  const primary = languageTag.split('-')[0]?.toLowerCase()
-  return primary !== undefined && SUPPORTED_LOCALES.includes(primary) ? primary : DEFAULT_LOCALE
-}
-
-function detectLocale(): string {
-  const language =
-    typeof navigator === 'object' && navigator !== null ? navigator.language : undefined
-  return pickLocale(language)
+  const primary = languageTag?.split('-')[0].toLowerCase()
+  return SUPPORTED_LOCALES.find((locale) => locale === primary) ?? DEFAULT_LOCALE
 }
 
 /** Locale resolved once at module load. */
-const activeLocale = detectLocale()
+const activeLocale = pickLocale(globalThis.navigator?.language)
 
 // ─── Message lookup (pure) ──────────────────────────────────────────────────
 
