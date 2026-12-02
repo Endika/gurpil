@@ -115,8 +115,8 @@ describe('scatterAroundCourse', () => {
   })
 
   it('widens the spacing to respect the instance budget', () => {
-    const points = scatterAroundCourse({ startX: 0, finishX: 920 }, 5, 100, 3)
-    expect(points).toEqual(scatterAlongCourse(-40, 960, 10, 3))
+    const points = scatterAroundCourse({ startX: 100, finishX: 1020 }, 5, 100, 3)
+    expect(points).toEqual(scatterAlongCourse(60, 1060, 10, 3))
     expect(points.length).toBeLessThanOrEqual(101)
   })
 })
