@@ -31,8 +31,7 @@ export function pickFromHash<T>(hash: number, items: readonly T[]): T {
  *  than `maxCount` points; keeps instance counts bounded on very long courses. */
 export function spacingForBudget(rangeLen: number, baseSpacing: number, maxCount: number): number {
   if (maxCount <= 0) return baseSpacing
-  const naiveCount = rangeLen / baseSpacing
-  return naiveCount <= maxCount ? baseSpacing : rangeLen / maxCount
+  return Math.max(baseSpacing, rangeLen / maxCount)
 }
 
 export interface ScatterPoint {

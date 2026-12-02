@@ -86,6 +86,7 @@ export function finishSchedule(medal: Medal): { freqHz: number; startOffsetSecon
 /** Pitch (Hz) of the scream's downward sweep `elapsedSeconds` after it starts,
  *  geometric like the real exponential ramp; clamps to the sweep's ends. */
 export function fallScreamFreqHz(elapsedSeconds: number): number {
+  // Stryker disable next-line ArithmeticOperator: the sweep lasts exactly one second, so dividing and multiplying agree
   const progress = clamp01(elapsedSeconds / FALL_SCREAM_DURATION_SECONDS)
   return (
     FALL_SCREAM_START_FREQ_HZ * (FALL_SCREAM_END_FREQ_HZ / FALL_SCREAM_START_FREQ_HZ) ** progress

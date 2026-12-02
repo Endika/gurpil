@@ -127,6 +127,10 @@ describe('groundBackdropExtent', () => {
     })
   })
 
+  it('measures the width from the course start, wherever it begins', () => {
+    expect(groundBackdropExtent(40, 90).width).toBe(570)
+  })
+
   it('starts at the road back edge', () => {
     const { depth, centerZ } = groundBackdropExtent(40, 90)
     expect(centerZ + depth / 2).toBe(ROAD_BACK_EDGE_Z)
