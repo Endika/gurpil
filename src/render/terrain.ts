@@ -16,6 +16,13 @@ import * as THREE from 'three'
 import { zoneAt, type Course, type Obstacle, type TerrainKind, type Zone } from '../core/course'
 import type { Point } from '../core/classifyStroke'
 import type { Theme } from '../core/theme'
+import {
+  bridgePlankPositions,
+  findRampPeak,
+  groundBackdropExtent,
+  sampleGroundY,
+} from './groundProfile'
+import { sceneryHash } from './sceneryPlacement'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -129,16 +136,6 @@ const APRON_DARKEN = 0.72
  * back edge) and below the play plane, it never occludes the vehicle/track.
  */
 const GROUND_BACKDROP_Y = -0.25
-/** Front edge (world z) — meets the road strip's back edge (ROAD_BACK_EDGE_Z in
- *  scenery.ts / TERRAIN back edge) so there's no gap behind the road. */
-const GROUND_BACKDROP_FRONT_Z = -3.5
-/** Back edge (world z) — past the distant forest band (~-125) and hills so it
- *  always underlies them; its far reach is fully fogged before it ends. */
-const GROUND_BACKDROP_BACK_Z = -170
-/** How far the plane extends past startX / finishX (m) — comfortably beyond the
- *  frustum's width at the far ground depth for any aspect, so the course
- *  start/finish never reveal a bare edge. */
-const GROUND_BACKDROP_X_MARGIN = 260
 /** Just shy of fully matte so the huge backdrop plane still picks up a faint
  *  sheen from the sun instead of reading as a flat, unlit-looking card. */
 const GROUND_BACKDROP_ROUGHNESS = 0.95
@@ -386,49 +383,6 @@ export function buildTerrainStrip(
 // of the strip's depth — mirroring the safe convention already used for
 // raised props in scenery.ts (roadside trees/bushes sit behind the road's own
 // back edge) — so nothing added here can ever occlude the vehicle.
-
-/** Pure helper: linearly interpolate the ground polyline's y at world x.
- *  Used to place decoration at the correct height without assuming BASE_Y —
- *  works for the flat water/bridge zones and the sloped ramp faces alike. */
-export function sampleGroundY(ground: Point[], x: number): number {
-  if (ground.length === 0) return 0
-  if (x <= ground[0].x) return ground[0].y
-  for (let i = 0; i < ground.length - 1; i++) {
-    const a = ground[i]
-    const b = ground[i + 1]
-    if (x >= a.x && x <= b.x) {
-      const t = b.x === a.x ? 0 : (x - a.x) / (b.x - a.x)
-      return a.y + t * (b.y - a.y)
-    }
-  }
-  return ground[ground.length - 1].y
-}
-
-/** Pure helper: the highest ground point within [xStart, xEnd] — the ramp's
- *  kicker peak (where the up-face meets the down-face). Returns undefined for
- *  a degenerate/empty range (defensive; every generated ramp has one). */
-export function findRampPeak(ground: Point[], xStart: number, xEnd: number): Point | undefined {
-  let peak: Point | undefined
-  for (const p of ground) {
-    if (p.x < xStart || p.x > xEnd) continue
-    if (!peak || p.y > peak.y) peak = p
-  }
-  return peak
-}
-
-/**
- * Pure helper: deterministic, evenly-spaced element centers across [xStart,
- * xEnd) at roughly `spacing` apart — used for bridge plank slats and rail
- * posts alike. Always fits at least one element and spaces the actual count
- * evenly across the full span (no leftover gap at one end).
- */
-export function bridgePlankPositions(xStart: number, xEnd: number, spacing: number): number[] {
-  const span = xEnd - xStart
-  if (span <= 0 || spacing <= 0) return []
-  const count = Math.max(1, Math.round(span / spacing))
-  const actualSpacing = span / count
-  return Array.from({ length: count }, (_, i) => xStart + actualSpacing * (i + 0.5))
-}
 
 // ── Shared depth rows for TALL decorations (see OCCLUSION SAFETY above) ───────
 
@@ -714,17 +668,6 @@ export function buildTerrainFeatureMeshes(course: Course, theme: Theme): THREE.G
 
 // ─── Obstacle variant mesh builders ────────────────────────────────────────────
 
-/**
- * Deterministic pseudo-random float in [0, 1) from an arbitrary seed number.
- * Classic sine-hash: NOT a statistically strong RNG, but fine for cosmetic
- * per-vertex jitter — same input always yields the same output (no flicker on
- * rebuild), and no Math.random/Date is involved.
- */
-function hash01(n: number): number {
-  const s = Math.sin(n) * 43758.5453
-  return s - Math.floor(s)
-}
-
 /** Build a fallen-log mesh: a cylinder lying across the track (axis along z),
  *  with a darker end-cap so the cut faces read distinct from the bark. */
 function buildLogMesh(theme: Theme): THREE.Mesh {
@@ -761,7 +704,7 @@ function buildRockMesh(seedX: number, theme: Theme): THREE.Mesh {
   const v = new THREE.Vector3()
   for (let i = 0; i < pos.count; i++) {
     v.fromBufferAttribute(pos, i)
-    const jitter = 1 + (hash01(seedX * 12.9898 + i * 78.233) - 0.5) * ROCK_JITTER_AMOUNT
+    const jitter = 1 + (sceneryHash(seedX * 12.9898 + i * 78.233) - 0.5) * ROCK_JITTER_AMOUNT
     v.multiplyScalar(jitter)
     pos.setXYZ(i, v.x, v.y, v.z)
   }
@@ -820,23 +763,6 @@ export function buildTerrainMesh(course: Course, theme: Theme): THREE.Mesh {
   mesh.add(buildTerrainFeatureMeshes(course, theme))
 
   return mesh
-}
-
-/**
- * Extent of the ground backdrop plane in world space, derived from the course's
- * x range. Pure (no Three.js) so the placement math is unit-testable:
- *   - width / centerX: span the course plus GROUND_BACKDROP_X_MARGIN each side
- *   - depth  / centerZ: from the road's back edge far back past the hills
- */
-export function groundBackdropExtent(
-  startX: number,
-  finishX: number,
-): { width: number; centerX: number; depth: number; centerZ: number } {
-  const width = finishX - startX + 2 * GROUND_BACKDROP_X_MARGIN
-  const centerX = (startX + finishX) / 2
-  const depth = GROUND_BACKDROP_FRONT_Z - GROUND_BACKDROP_BACK_Z
-  const centerZ = (GROUND_BACKDROP_FRONT_Z + GROUND_BACKDROP_BACK_Z) / 2
-  return { width, centerX, depth, centerZ }
 }
 
 /**
