@@ -8,11 +8,11 @@ import type { Medal } from '../core/medal'
 
 /** Downward chassis velocity (m/s) the frame before landing must reach for a
  *  hard landing rather than a tiny bounce. */
-export const LANDING_FALL_SPEED_MIN = 4.5
+const LANDING_FALL_SPEED_MIN = 4.5
 
 /** Vertical velocity (m/s) the chassis must recover to this frame for the fall
  *  to count as arrested. Slightly negative so a landing that still settles counts. */
-export const LANDING_ARREST_THRESHOLD = -1.5
+const LANDING_ARREST_THRESHOLD = -1.5
 
 /** Minimum seconds between two landing puffs. */
 const LANDING_COOLDOWN_SEC = 0.35

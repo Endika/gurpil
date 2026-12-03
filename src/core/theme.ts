@@ -29,7 +29,7 @@ export const THEME_IDS: readonly ThemeId[] = ['grassland', 'desert', 'snow', 'ni
 
 /** Per-zone terrain surface colors, aligned 1:1 with the course terrain zones
  *  (see `terrainColorAt` in render/terrain.ts). */
-export interface TerrainColors {
+interface TerrainColors {
   flat: number
   rocky: number
   uphill: number

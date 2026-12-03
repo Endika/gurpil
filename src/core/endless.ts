@@ -32,7 +32,7 @@ export const MAX_TIME_MS = 30_000
 
 // ─── Public types ─────────────────────────────────────────────────────────────
 
-export type EndlessPhase = 'idle' | 'running' | 'over'
+type EndlessPhase = 'idle' | 'running' | 'over'
 
 export interface EndlessState {
   phase: EndlessPhase

@@ -27,7 +27,7 @@ import { sceneryHash } from './sceneryPlacement'
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 /** How far the terrain strip extends in the z direction (metres, visual depth). */
-export const TERRAIN_DEPTH = 4
+const TERRAIN_DEPTH = 4
 
 /** Y extent of the "wall" face below each surface point (metres, visual depth). */
 const TERRAIN_WALL_DEPTH = 8
@@ -644,7 +644,7 @@ function buildRampFeature(zone: Zone, ground: Point[], theme: Theme): THREE.Grou
  * added as a CHILD of the terrain mesh, so it inherits the same local→world
  * placement (TERRAIN_Z) scene.ts applies to the strip itself.
  */
-export function buildTerrainFeatureMeshes(course: Course, theme: Theme): THREE.Group {
+function buildTerrainFeatureMeshes(course: Course, theme: Theme): THREE.Group {
   const group = new THREE.Group()
   for (const zone of course.zones) {
     switch (zone.kind) {

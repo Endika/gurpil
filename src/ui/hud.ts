@@ -28,7 +28,7 @@ import { medalColorVar, medalMessageKey } from './medalDisplay'
 
 /** The earned result of a finished run, plus the (possibly just-improved)
  *  best record for its level — everything the finish overlay shows. */
-export interface FinishResult {
+interface FinishResult {
   elapsedMs: number
   medal: Medal
   best: BestRecord
@@ -38,7 +38,7 @@ export interface FinishResult {
 }
 
 /** The result an endless run ends on — everything the game-over overlay shows. */
-export interface EndlessOverResult {
+interface EndlessOverResult {
   /** Distance travelled this run (metres). */
   distance: number
   /** Best endless distance ever recorded (metres, possibly just improved). */

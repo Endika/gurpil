@@ -32,14 +32,14 @@ const MAX_SEED = 0xffffffff
 export const PENDING_RACE_STORAGE_KEY = 'gurpil.pendingRace'
 
 /** A reload should boot directly into this campaign level (skipping the grid). */
-export interface PendingLevel {
+interface PendingLevel {
   mode: 'level'
   /** 1-based campaign level number (1 … CAMPAIGN_SIZE). */
   number: number
 }
 
 /** A reload should boot directly into a fresh endless run with this seed. */
-export interface PendingEndless {
+interface PendingEndless {
   mode: 'endless'
   /** Seed for `generateEndlessCourse` / `pickTheme` — fixes the run's track+look. */
   seed: number

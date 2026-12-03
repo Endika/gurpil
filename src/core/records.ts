@@ -20,13 +20,6 @@ export interface Record {
   bestMedal: Medal
 }
 
-/** A single completed run, as reported by the game loop. */
-export interface RunResult {
-  difficulty: Difficulty
-  elapsedMs: number
-  medal: Medal
-}
-
 /** Minimal storage the record store needs. Implemented by localStorage,
  *  an in-memory Map, or anything else with string get/set semantics. */
 export interface KeyValueStore {

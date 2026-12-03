@@ -9,7 +9,7 @@ import type { Point } from '../core/classifyStroke'
 
 /** The road's own back edge (world z); the backdrop starts here and every
  *  scenery prop sits at or beyond it. */
-export const ROAD_BACK_EDGE_Z = -3.5
+const ROAD_BACK_EDGE_Z = -3.5
 
 /** Back edge (world z) of the ground backdrop: past the distant forest band and
  *  hills, so it always underlies them. */
