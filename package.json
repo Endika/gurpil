@@ -14,6 +14,7 @@
     "type:check": "tsc --noEmit",
     "test": "vitest",
     "test:run": "vitest run --passWithNoTests",
+    "test:coverage": "vitest run --passWithNoTests --coverage",
     "prepare": "husky"
   },
   "dependencies": {
@@ -26,6 +27,7 @@
     "@types/three": "^0.187.0",
     "@typescript-eslint/eslint-plugin": "^8.74.0",
     "@typescript-eslint/parser": "^8.70.1",
+    "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.16.0",
     "husky": "^9.1.7",
     "prettier": "^3.10.1",
