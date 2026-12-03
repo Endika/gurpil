@@ -41,7 +41,7 @@ export type TerrainKind =
 /** Visual style of an obstacle. Purely cosmetic — the collider (a fixed-radius
  *  ball, see `physics/world.ts`) and gameplay are IDENTICAL for every variant;
  *  this only picks which mesh `render/terrain.ts` draws. */
-export type ObstacleVariant = 'log' | 'rock'
+type ObstacleVariant = 'log' | 'rock'
 
 export interface Obstacle {
   x: number
@@ -592,9 +592,6 @@ export const DIFFICULTY_PARAMS: Record<DifficultyTier, DifficultyParams> = {
     bridgeLen: [26, 38],
   },
 }
-
-/** Canonical seed used when a stable "default generated" track is wanted. */
-export const CANONICAL_SEED = 1
 
 // ─── Zone builders (each returns a SegmentDef starting/ending at BASE_Y) ──────
 
