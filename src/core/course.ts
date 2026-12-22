@@ -715,6 +715,7 @@ function rampZone(rng: Rng, xStart: number, p: DifficultyParams): BuiltZone {
       friction: FRICTION_RAMP,
       y: (x: number): number => {
         const dx = x - xStart
+        // Stryker disable next-line EqualityOperator: at the peak both faces give the same height
         if (dx <= upRun) return BASE_Y + dx * upGrade // up face → peak
         // Stryker disable next-line EqualityOperator: at the foot of the launch face both branches give BASE_Y
         if (dx <= upRun + downRun) return BASE_Y + height - (dx - upRun) * downGrade // launch face → BASE_Y
