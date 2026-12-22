@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Comma-separated logic files a PR must leave without surviving mutants: every changed
-# source file plus every source a changed test imports. Left out, because they paint or
+# source file plus the source each changed test is named after, or every source it imports
+# when none shares its name. Left out, because they paint or
 # touch the DOM / WebGL / WebAudio: the entry point, the translation tables and the
 # explicit list below. Their pure rules live in sibling modules, which are mutated.
 set -euo pipefail
@@ -12,6 +13,13 @@ excluded='^src/main\.ts$|^src/locales/|^src/render/(scene|scenery|terrain|wheelM
 resolve() {
   local p="$1"
   for c in "$p" "$p.ts" "$p/index.ts"; do [ -f "$c" ] && { echo "$c"; return; }; done
+}
+
+own_source() {
+  local name sources
+  name="$(basename "$1")"
+  sources="$(cat)"
+  grep -E "(^|/)${name%%.*}\.ts$" <<<"$sources" || echo "$sources"
 }
 
 # A deleted test counts too, through the imports it had on the base branch.
@@ -26,7 +34,8 @@ git diff --name-only --find-renames --diff-filter=AMD "$base"...HEAD -- src test
             case "$spec" in
               .*) resolve "$(realpath -m --relative-to=. "$(dirname "$f")/$spec")" ;;
             esac
-          done
+          done |
+          own_source "$f"
         ;;
       *) [ -f "$f" ] && echo "$f" ;;
     esac
