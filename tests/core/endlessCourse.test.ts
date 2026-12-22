@@ -140,6 +140,18 @@ const PROGRESS_EPS = 0.05
  *  shape room to actually clear the obstacle instead of instantly reverting. */
 const RECOVERY_CLEAR_DIST = 4
 
+/** Ground (units) kept past the target, so the vehicle never nears the cut end. */
+const GROUND_MARGIN = 100
+
+/** The course up to `xEnd`: a physics step costs time for every collider in the world, however far away. */
+function courseUpTo(course: Course, xEnd: number): Course {
+  return {
+    ...course,
+    ground: course.ground.filter((p) => p.x <= xEnd),
+    obstacles: course.obstacles.filter((o) => o.x <= xEnd),
+  }
+}
+
 /** All shapes, tried in turn to break a stall — proves no dead-end exists. */
 const ALL_SHAPES: readonly ShapeId[] = ['circle', 'triangle', 'square', 'line']
 
@@ -165,7 +177,8 @@ function idealShape(kind: TerrainKind): ShapeId {
  * shape choice, never a dead-end; the recovery cycle proves exactly that.
  */
 async function driveDistance(course: Course, targetDistance: number): Promise<number> {
-  const world = await createWorld(course)
+  const targetX = course.startX + targetDistance
+  const world = await createWorld(courseUpTo(course, targetX + GROUND_MARGIN))
   const vehicle = createVehicle(world, { x: course.startX + 2, y: 2 })
   for (let i = 0; i < SETTLE_STEPS; i++) world.step()
 
@@ -174,7 +187,6 @@ async function driveDistance(course: Course, targetDistance: number): Promise<nu
   let stallSince = 0
   let recoveryIndex = 0
   let recoveryStartX = maxX
-  const targetX = course.startX + targetDistance
 
   for (let i = 0; i < MAX_DRIVE_STEPS; i++) {
     const x = vehicle.position().x
