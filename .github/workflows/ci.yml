@@ -16,3 +16,13 @@ jobs:
       contents: read
       pull-requests: write
     uses: Endika/.github/.github/workflows/web-ci.yml@v1
+    with:
+      mutation-include: |
+        ^src/.*\.ts$
+      mutation-exclude: |
+        ^src/main\.ts$
+        ^src/locales/
+        ^src/render/(scene|scenery|terrain|wheelMesh)\.ts$
+        ^src/audio/audio\.ts$
+        ^src/game/game\.ts$
+        ^src/ui/(hud|levelSelect|drawBox|startFailure|localStorageStore)\.ts$
