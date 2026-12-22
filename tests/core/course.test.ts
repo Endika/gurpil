@@ -607,32 +607,30 @@ describe('generateCourse — zone shape per kind', () => {
       for (let seed = 0; seed < 30; seed++) {
         const c = generateCourse({ difficulty: tier, seed })
         for (const z of c.zones) {
+          seen.add(z.kind)
           const expected = FRICTION_OF[z.kind]
           if (expected !== undefined) expect(c.surfaceFriction(z.xStart)).toBe(expected)
           const pts = pointsInZone(c, z)
           if (z.kind === 'ice') {
-            seen.add('ice')
             const len = z.xEnd - z.xStart
             expect(len).toBeGreaterThanOrEqual(p.iceLen[0])
             expect(len).toBeLessThanOrEqual(p.iceLen[1])
             expect(pts.every((q) => q.y === 0)).toBe(true)
           }
           if (z.kind === 'rocky') {
-            seen.add('rocky')
             const len = z.xEnd - z.xStart
             expect(len).toBeGreaterThanOrEqual(p.rockyLen[0])
             expect(len).toBeLessThanOrEqual(p.rockyLen[1])
             expect(pts[1].x - pts[0].x).toBe(0.25)
           }
           if (z.kind === 'uphill') {
-            seen.add('uphill')
             const grade = (pts[1].y - pts[0].y) / (pts[1].x - pts[0].x)
             expect(grade).toBeGreaterThanOrEqual(p.hillGrade[0] - 1e-9)
             expect(grade).toBeLessThanOrEqual(p.hillGrade[1] + 1e-9)
           }
         }
       }
-      expect(seen).toEqual(new Set(['ice', 'rocky', 'uphill']))
+      expect(seen).toEqual(new Set(['flat', ...p.hazards]))
     }
   })
 
