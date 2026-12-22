@@ -600,7 +600,7 @@ describe('generateCourse — zone shape per kind', () => {
     expect(Math.max(...peaksPerZone)).toBeGreaterThan(1)
   })
 
-  it('each zone has its own friction, and rocky/ice keep their profile', () => {
+  it('each zone has its own friction, and rocky/ice/uphill keep their profile', () => {
     for (const tier of ['medium', 'hard'] as const) {
       const p = DIFFICULTY_PARAMS[tier]
       const seen = new Set<TerrainKind>()
@@ -624,13 +624,19 @@ describe('generateCourse — zone shape per kind', () => {
             expect(len).toBeLessThanOrEqual(p.rockyLen[1])
             expect(pts[1].x - pts[0].x).toBe(0.25)
           }
+          if (z.kind === 'uphill') {
+            seen.add('uphill')
+            const grade = (pts[1].y - pts[0].y) / (pts[1].x - pts[0].x)
+            expect(grade).toBeGreaterThanOrEqual(p.hillGrade[0] - 1e-9)
+            expect(grade).toBeLessThanOrEqual(p.hillGrade[1] + 1e-9)
+          }
         }
       }
-      expect(seen).toEqual(new Set(['ice', 'rocky']))
+      expect(seen).toEqual(new Set(['ice', 'rocky', 'uphill']))
     }
   })
 
-  it('rocky zones are whole sine cycles that reach their amplitude both ways', () => {
+  it('rocky zones start by rising and are whole sine cycles that reach their amplitude both ways', () => {
     for (const tier of ALL_TIERS) {
       const [ampMin] = DIFFICULTY_PARAMS[tier].rockyAmp
       for (let seed = 0; seed < 20; seed++) {
@@ -638,6 +644,7 @@ describe('generateCourse — zone shape per kind', () => {
         for (const z of c.zones.filter((q) => q.kind === 'rocky')) {
           const ys = pointsInZone(c, z).map((q) => q.y)
           expect(ys[0]).toBe(0)
+          expect(ys[1]).toBeGreaterThan(0)
           expect(Math.max(...ys)).toBeGreaterThanOrEqual(ampMin * 0.9)
           expect(Math.min(...ys)).toBeLessThanOrEqual(-ampMin * 0.9)
           expect(Math.abs(ys[ys.length - 1])).toBeLessThanOrEqual(0.47 * 0.25 + 1e-9)
