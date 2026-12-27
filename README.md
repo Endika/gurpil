@@ -31,7 +31,7 @@ npm install
 npm run dev        # local dev server
 npm run build      # production build (dist/)
 npm run preview    # serve the production build
-npm run lint       # ESLint over src + tests (0 warnings allowed)
+npm run lint       # Biome: lint and format (0 warnings allowed)
 npm run type:check # TypeScript strict check (no emit)
 npm run test:run   # Vitest unit + integration tests
 ```

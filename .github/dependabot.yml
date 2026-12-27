@@ -11,7 +11,7 @@ updates:
       security-npm:
         applies-to: security-updates
         patterns:
-          - "*"
+          - '*'
         update-types:
           - minor
           - patch
@@ -27,12 +27,12 @@ updates:
       security-actions:
         applies-to: security-updates
         patterns:
-          - "*"
+          - '*'
         update-types:
           - minor
           - patch
       actions:
-        patterns: ["*"]
+        patterns: ['*']
         update-types:
           - minor
           - patch
