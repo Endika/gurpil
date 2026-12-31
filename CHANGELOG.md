@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.9](https://github.com/Endika/gurpil/compare/v0.11.8...v0.11.9) (2026-12-31)
+
+
+### Bug Fixes
+
+* **deps:** bump dev dependencies to clear security advisories ([93fb9b3](https://github.com/Endika/gurpil/commit/93fb9b3bf4c821c447459e086d15ec65041c1674))
+
 ## [0.11.8](https://github.com/Endika/gurpil/compare/v0.11.7...v0.11.8) (2026-12-01)
 
 
